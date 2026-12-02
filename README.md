@@ -1,6 +1,6 @@
 # KTOS Host SDK (`kcsdr.dll` / `libkcsdr.so`)
 
-Cross-platform C shared library (Windows and Linux) for communicating with the KC908 over USB 3.0 (FTDI FT601). It supports both the original KC908 USB3 IQ protocol and the KTOS custom firmware protocols (sequenced/CRC IQ streaming, JSON control RPC, and binary SD image/app transfers), while preserving binary compatibility with the Windows vendor `kcsdr.dll` 1.3.4 function table.
+Cross-platform C shared library (Windows and Linux) for communicating with the KC908 over USB 3.0 (FTDI FT601). It supports both the original KC908 USB3 IQ protocol and the KTOS custom firmware protocols (sequenced/CRC IQ streaming, JSON control RPC, binary SD image/app transfers, and real-time PCAP/PCAPNG protocol capture streaming), while preserving binary compatibility with the Windows vendor `kcsdr.dll` 1.3.4 function table.
 
 [简体中文](README.zh-CN.md)
 
@@ -11,6 +11,7 @@ Cross-platform C shared library (Windows and Linux) for communicating with the K
 - **Keepalive heartbeat**: Sends 250 ms keepalives (one-way `0xD1` when supported) so the device safely stops remote output if the host disconnects.
 - **High-throughput IQ streaming**: Uses four 1 MiB overlapped RX slots on FT601 while letting callers consume arbitrary 4-byte-aligned blocks.
 - **Control RPC & binary transfer**: Fragmented, CRC-32-checked UTF-8 JSON RPC (`ktos_rpc`), typed VSA, software GPS L1, and DRM30/DRM+ helpers (`ktos_vsa_*`, `ktos_gps_*`, `ktos_drm_*`), and SHA-256-verified SD image upload/download (`ktos_image_upload`, `ktos_image_download`, `ktos_image_request`).
+- **Real-time PCAP/PCAPNG streaming**: Framed `KTOS_PCAP` APIs (`ktos_pcap_status`, `ktos_pcap_start`, `ktos_pcap_stop`, `ktos_pcap_set_channel`, `ktos_pcap_pull`) for live Wi-Fi, LoRa, Bluetooth, and Zigbee protocol analyzer capture over USB3 (e.g. Wireshark / extcap).
 - **Legacy ABI compatibility**: Exports `kcsdr_init()` with the exact 26-slot Windows 1.3.4 function table for existing desktop SDR software.
 - **GNU Radio 3.10**: Python complex64 IQ Source/Sink blocks and GNU Radio Companion definitions enabled by default, using the public C ABI on Windows and Linux.
 
@@ -21,8 +22,9 @@ Cross-platform C shared library (Windows and Linux) for communicating with the K
 ├── CMakeLists.txt           # Standalone CMake build & CTest definitions
 ├── LICENSE                  # MIT License
 ├── include/
-│   ├── ktos_sdk.h           # Public C ABI header
-│   └── image_protocol.h     # Binary SD image / KCApp packet definitions
+│   ├── ktos_sdk.h             # Public C ABI header
+│   ├── image_protocol.h       # Binary SD image / KCApp packet definitions
+│   └── pcap_usb_protocol.h    # Binary KTOS_PCAP USB3 streaming definitions
 ├── resources/
 │   ├── version.rc.in          # Windows VERSIONINFO template
 │   └── 99-kc908-ft601.rules   # Linux udev permissions rule for FT601 (0403:601f)
@@ -31,6 +33,7 @@ Cross-platform C shared library (Windows and Linux) for communicating with the K
 │   ├── sdk.c                  # Lifecycle, negotiation, heartbeat, RPC
 │   ├── vsa_gps.c              # Typed C wrappers for VSA and software GPS L1
 │   ├── drm.c                  # Typed C wrappers for DRM30 / DRM+ digital broadcast
+│   ├── pcap.c                 # Real-time PCAP / PCAPNG streaming client (KTOS_PCAP)
 │   ├── transport_windows.c    # Windows FTDI D3XX transport & overlapped IQ
 │   ├── transport_linux.c      # Linux libusb-1.0 FT601 transport & async IQ
 │   ├── image.c                # High-level SHA-256 image upload/download
@@ -40,7 +43,8 @@ Cross-platform C shared library (Windows and Linux) for communicating with the K
 └── tests/
     ├── fake_d3xx.c            # Windows offline FT601 emulator (test-only)
     ├── fake_libusb.c          # Linux offline FT601 libusb emulator (test-only)
-    ├── test_sdk.c             # Protocol, IQ, RPC, image, and ABI tests
+    ├── fake_pcap_emu.h        # Shared offline KTOS_PCAP emulator (test-only)
+    ├── test_sdk.c             # Protocol, IQ, RPC, image, PCAP, and ABI tests
     └── test_dynamic.c         # Dynamic load/unload and per-thread error tests
 ```
 
