@@ -9,6 +9,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include "fake_pcap_emu.h"
 #include "ktos_protocol.h"
 
 #include <stdlib.h>
@@ -410,6 +411,16 @@ FAKE_API FT_WritePipe(void *handle, UCHAR pipe, void *buffer, ULONG bytes, ULONG
             reply.bytes = KTOS_REPLY_FRAGMENT_BYTES;
         }
         reply.data = (uint8_t *)result_buf + req.offset;
+    } else if (req.operation == KTOS_PCAP) {
+        const uint8_t *pcap_out = NULL;
+        size_t         pcap_len = 0;
+        int            rc       = fake_pcap_handle(req.data, req.bytes, &pcap_out, &pcap_len);
+        reply.status            = rc;
+        if (rc == 0) {
+            reply.data  = pcap_out;
+            reply.bytes = pcap_len;
+            reply.total = (uint32_t)pcap_len;
+        }
     }
 
     uint8_t encoded[4076];

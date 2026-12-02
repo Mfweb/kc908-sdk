@@ -336,6 +336,104 @@ KTOS_API int KTOS_CALL ktos_iq_write(ktos_device *device, const void *data, uint
 KTOS_API int KTOS_CALL ktos_iq_stop(ktos_device *device);
 
 /* -------------------------------------------------------------------------- */
+/* Real-time protocol analyzer PCAP / PCAPNG streaming (Wireshark / extcap)   */
+/* -------------------------------------------------------------------------- */
+
+enum ktos_pcap_protocol {
+    KTOS_PCAP_PROTO_AUTO   = 0,
+    KTOS_PCAP_PROTO_WIFI   = 1,
+    KTOS_PCAP_PROTO_LORA   = 2,
+    KTOS_PCAP_PROTO_BT     = 3,
+    KTOS_PCAP_PROTO_ZIGBEE = 4
+};
+
+enum ktos_pcap_format {
+    KTOS_PCAP_FMT_NONE   = 0,
+    KTOS_PCAP_FMT_PCAP   = 1,
+    KTOS_PCAP_FMT_PCAPNG = 2
+};
+
+enum ktos_pcap_state {
+    KTOS_PCAP_STATE_IDLE      = 0,
+    KTOS_PCAP_STATE_STARTING  = 1,
+    KTOS_PCAP_STATE_STREAMING = 2,
+    KTOS_PCAP_STATE_STOPPING  = 3,
+    KTOS_PCAP_STATE_ERROR     = 4
+};
+
+enum ktos_pcap_start_flags {
+    KTOS_PCAP_START_INCLUDE_HEADER = 1u << 0,
+    KTOS_PCAP_START_AUTO_LAUNCH    = 1u << 1,
+    KTOS_PCAP_START_LOCK_CHANNEL   = 1u << 2
+};
+
+enum ktos_pcap_stop_flags {
+    KTOS_PCAP_STOP_ANALYZER_IF_AUTO = 1u << 0,
+    KTOS_PCAP_STOP_ANALYZER_FORCE   = 1u << 1
+};
+
+enum ktos_pcap_pull_flags {
+    KTOS_PCAP_PULL_STREAMING       = 1u << 0,
+    KTOS_PCAP_PULL_MORE_DATA       = 1u << 1,
+    KTOS_PCAP_PULL_HEADER_INCLUDED = 1u << 2,
+    KTOS_PCAP_PULL_SESSION_ENDED   = 1u << 3
+};
+
+typedef struct {
+    uint32_t protocol;    /* enum ktos_pcap_protocol (0 = attach active analyzer) */
+    uint32_t flags;       /* bitmask of ktos_pcap_start_flags */
+    uint32_t channel;     /* protocol-specific channel or LoRa bank index (0 = default) */
+    uint32_t band_region; /* Wi-Fi band / LoRa region / BT or Zigbee scan mode */
+} ktos_pcap_start_config;
+
+typedef struct {
+    uint32_t protocol;
+    uint32_t format;
+    uint32_t state;
+    uint32_t linktype;
+    uint32_t session_id;
+    uint32_t available_mask;
+    uint32_t current_channel;
+    uint32_t flags;
+    uint64_t frames_pushed;
+    uint64_t frames_dropped;
+    uint32_t queued_bytes;
+    int32_t  last_error;
+} ktos_pcap_status_info;
+
+typedef struct {
+    uint32_t protocol;
+    uint32_t format;
+    uint32_t state;
+    uint32_t session_id;
+    uint32_t flags;
+    uint32_t frames_dropped;
+    uint32_t queued_bytes_after;
+} ktos_pcap_pull_info;
+
+/* Queries active protocol analyzer status and USB3 PCAP streaming counters. */
+KTOS_API int KTOS_CALL ktos_pcap_status(ktos_device *device, ktos_pcap_status_info *out);
+
+/* Starts live PCAP/PCAPNG streaming over USB3 for the active or requested analyzer. */
+KTOS_API int KTOS_CALL ktos_pcap_start(ktos_device *device, const ktos_pcap_start_config *config,
+                                       ktos_pcap_status_info *out);
+
+/* Stops live PCAP/PCAPNG streaming (and optionally stops the device protocol analyzer). */
+KTOS_API int KTOS_CALL ktos_pcap_stop(ktos_device *device, uint32_t session_id, uint32_t stop_flags,
+                                      ktos_pcap_status_info *out);
+
+/* Retunes channel/band/lock mode of the active protocol analyzer while capturing. */
+KTOS_API int KTOS_CALL ktos_pcap_set_channel(ktos_device *device, uint32_t channel,
+                                             uint32_t band_region, uint32_t lock_channel,
+                                             ktos_pcap_status_info *out);
+
+/* Pulls the next framed chunk of raw PCAP or PCAPNG bytes (up to 4020 bytes per call).
+ * `*actual` receives the number of bytes written to `buffer` (0 when no packets are queued). */
+KTOS_API int KTOS_CALL ktos_pcap_pull(ktos_device *device, uint32_t session_id, void *buffer,
+                                      uint32_t capacity, uint32_t *actual,
+                                      ktos_pcap_pull_info *info);
+
+/* -------------------------------------------------------------------------- */
 /* Legacy Windows vendor 1.3.4 compatibility                                  */
 /* -------------------------------------------------------------------------- */
 

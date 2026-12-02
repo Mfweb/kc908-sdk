@@ -260,6 +260,41 @@ int main(void) {
                 assert(ktos_rpc(device, "capabilities", json, 65537, &needed) == 0);
             }
             free(json);
+
+            /* Verify real-time PCAP/PCAPNG streaming API across all 4 protocols. */
+            const uint32_t protos[4] = {KTOS_PCAP_PROTO_WIFI, KTOS_PCAP_PROTO_LORA,
+                                        KTOS_PCAP_PROTO_BT, KTOS_PCAP_PROTO_ZIGBEE};
+            const uint32_t dlts[4]   = {127u, 270u, 256u, 283u};
+            const uint32_t fmts[4]   = {KTOS_PCAP_FMT_PCAP, KTOS_PCAP_FMT_PCAP,
+                                        KTOS_PCAP_FMT_PCAPNG, KTOS_PCAP_FMT_PCAPNG};
+            for (unsigned p = 0; p < 4u; p++) {
+                ktos_pcap_start_config pcfg = {
+                    .protocol    = protos[p],
+                    .flags       = KTOS_PCAP_START_INCLUDE_HEADER | KTOS_PCAP_START_AUTO_LAUNCH |
+                                   KTOS_PCAP_START_LOCK_CHANNEL,
+                    .channel     = (protos[p] == KTOS_PCAP_PROTO_ZIGBEE) ? 15u : 6u,
+                    .band_region = 0u,
+                };
+                ktos_pcap_status_info pst;
+                assert(ktos_pcap_start(device, &pcfg, &pst) == 0);
+                assert(pst.protocol == protos[p] && pst.format == fmts[p] &&
+                       pst.linktype == dlts[p] && pst.session_id > 0u);
+                assert(ktos_pcap_set_channel(device, 11u, 0u, 1u, &pst) == 0);
+                assert(pst.current_channel == 11u);
+
+                uint8_t             pbuf[4020];
+                uint32_t            got = 0u;
+                ktos_pcap_pull_info pinfo;
+                assert(ktos_pcap_pull(device, pst.session_id, pbuf, sizeof(pbuf), &got, &pinfo) ==
+                       0);
+                assert(got > 48u && (pinfo.flags & KTOS_PCAP_PULL_HEADER_INCLUDED) != 0u);
+                uint32_t magic = (uint32_t)pbuf[0] | ((uint32_t)pbuf[1] << 8) |
+                                 ((uint32_t)pbuf[2] << 16) | ((uint32_t)pbuf[3] << 24);
+                assert(magic == (fmts[p] == KTOS_PCAP_FMT_PCAP ? 0xa1b2c3d4u : 0x0a0d0d0au));
+                assert(ktos_pcap_stop(device, pst.session_id, KTOS_PCAP_STOP_ANALYZER_IF_AUTO,
+                                      &pst) == 0);
+                assert(pst.state == KTOS_PCAP_STATE_IDLE);
+            }
         }
 
         ktos_close(device);

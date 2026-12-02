@@ -35,6 +35,7 @@ set(SDK_CORE_SOURCES
     src/image.c
     src/vsa_gps.c
     src/drm.c
+    src/pcap.c
     src/ktos_protocol.c
     src/sha256.c
 )
@@ -114,7 +115,7 @@ include(CTest)
 if(BUILD_TESTING)
     if(WIN32)
         add_library(fake_d3xx SHARED tests/fake_d3xx.c src/ktos_protocol.c)
-        target_include_directories(fake_d3xx PRIVATE src)
+        target_include_directories(fake_d3xx PRIVATE src include)
         target_compile_definitions(fake_d3xx PRIVATE _WIN32_WINNT=0x0602)
         set_target_properties(
             fake_d3xx
@@ -129,7 +130,7 @@ if(BUILD_TESTING)
         set(FAKE_TRANSPORT_TARGET fake_d3xx)
     else()
         add_library(fake_libusb SHARED tests/fake_libusb.c src/ktos_protocol.c)
-        target_include_directories(fake_libusb PRIVATE src ${LIBUSB_INCLUDE_DIRS})
+        target_include_directories(fake_libusb PRIVATE src include ${LIBUSB_INCLUDE_DIRS})
         target_compile_definitions(fake_libusb PRIVATE _GNU_SOURCE)
         target_compile_options(fake_libusb PRIVATE -Wall -Wextra -Werror -O2)
         set_target_properties(

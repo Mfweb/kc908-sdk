@@ -28,7 +28,8 @@ enum ktos_operation {
     KTOS_EXECUTE = 4,
     KTOS_READ    = 5,
     KTOS_CANCEL  = 6,
-    KTOS_IQ      = 7
+    KTOS_IQ      = 7,
+    KTOS_PCAP    = 8
 };
 
 typedef struct {

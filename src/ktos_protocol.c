@@ -66,7 +66,7 @@ int ktos_packet_decode(ktos_packet *out, const void *data, size_t count) {
     uint32_t id        = read_le32(raw + 8);
     size_t   payload   = read_le32(raw + 24);
 
-    if (operation < KTOS_PING || operation > KTOS_IQ || payload > KTOS_RESPONSE_BYTES ||
+    if (operation < KTOS_PING || operation > KTOS_PCAP || payload > KTOS_RESPONSE_BYTES ||
         payload != count - KTOS_HEADER_BYTES || id == 0) {
         return -EPROTO;
     }
@@ -91,7 +91,7 @@ int ktos_packet_decode(ktos_packet *out, const void *data, size_t count) {
 
 int ktos_packet_encode(void *data, size_t capacity, const ktos_packet *packet, size_t *written) {
     if (!data || !packet || !written || (!packet->data && packet->bytes) || packet->id == 0 ||
-        packet->operation < KTOS_PING || packet->operation > KTOS_IQ) {
+        packet->operation < KTOS_PING || packet->operation > KTOS_PCAP) {
         return -EINVAL;
     }
     if (capacity < KTOS_HEADER_BYTES || packet->bytes > capacity - KTOS_HEADER_BYTES ||
