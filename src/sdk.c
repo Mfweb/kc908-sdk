@@ -616,6 +616,26 @@ static int send_fragmented_request(ktos_device *device, const void *payload, siz
     return error;
 }
 
+static int mcp_command_touches_tx(const char *command) {
+    if (!command) {
+        return 0;
+    }
+    if (strncmp(command, "mode 2", 6) == 0) {
+        return 1;
+    }
+    if (strncmp(command, "action ", 7) == 0) {
+        const char *arg = command + 7;
+        return strstr(arg, "ptt") != NULL || strstr(arg, "source") != NULL ||
+               strstr(arg, "tx") != NULL || strstr(arg, "duplex") != NULL;
+    }
+    if (strncmp(command, "set ", 4) == 0) {
+        const char *arg = command + 4;
+        return strstr(arg, "ptt") != NULL || strstr(arg, "source") != NULL ||
+               strstr(arg, "tx.") != NULL || strstr(arg, "transmit") != NULL;
+    }
+    return 0;
+}
+
 int KTOS_CALL ktos_rpc(ktos_device *device, const char *command, char *json, uint32_t capacity,
                        uint32_t *needed) {
     if (!command) {
@@ -625,6 +645,10 @@ int KTOS_CALL ktos_rpc(ktos_device *device, const char *command, char *json, uin
     size_t length = strlen(command);
     if (!length || length + 6 > KTOS_REQUEST_BYTES || strpbrk(command, "\r\n")) {
         return -EINVAL;
+    }
+
+    if (device && device->mode == KTOS_MODE_MCP && mcp_command_touches_tx(command)) {
+        device->mcp_tx_touched = 1;
     }
 
     char request[KTOS_REQUEST_BYTES];
@@ -686,7 +710,7 @@ void KTOS_CALL ktos_close(ktos_device *device) {
         if (device->mode == KTOS_MODE_IQ) {
             ktos_iq_stop(device);
             ktos_iq_command(device, OP_IQ_CLOSE, NULL, 0);
-        } else {
+        } else if (device->mcp_tx_touched) {
             char     reply[256];
             uint32_t needed = 0;
             ktos_rpc(device, "action stop", reply, sizeof(reply), &needed);

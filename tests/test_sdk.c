@@ -249,9 +249,9 @@ int main(void) {
             free(image);
             free(download);
 
-            /* Failed submit, OUT write, or IN completion must retire the queued
-             * read cleanly before the next command or ktos_close(). */
-            for (unsigned failure = 4; failure <= 6; failure++) {
+            /* Failed submit, OUT write, IN completion, or wedged IN timeout must retire the
+             * queued read cleanly before the next command or ktos_close(). */
+            for (unsigned failure = 4; failure <= 7; failure++) {
                 char value[2] = {(char)('0' + failure), '\0'};
                 set_test_env("KTOS_TEST_FAILURE", value);
                 assert(ktos_rpc(device, "capabilities", json, 65537, &needed) < 0);
@@ -332,7 +332,12 @@ int main(void) {
             assert(dgot == 0u && (dinfo.flags & KTOS_DEMOD_PULL_SESSION_ENDED) != 0u);
         }
 
+        /* Read-only / demod MCP sessions must not send "action stop" on ktos_close(). */
+        if (mode == 2) {
+            set_test_env("KTOS_TEST_FORBID_STOP", "1");
+        }
         ktos_close(device);
+        set_test_env("KTOS_TEST_FORBID_STOP", NULL);
     }
 
     /* Verify legacy vendor 1.3.4 function table and struct offsets. */

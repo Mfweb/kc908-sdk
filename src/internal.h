@@ -293,6 +293,7 @@ struct ktos_device {
     unsigned       slot;
     unsigned       streaming;
     sdk_atomic_int stopping;
+    int            mcp_tx_touched;
 };
 
 int  sdk_failure(ktos_device *device, int error, const char *operation);
