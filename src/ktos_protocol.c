@@ -27,7 +27,7 @@
 #endif
 
 #define KTOS_PACKET_MAGIC 0x534f544bu /* "KTOS" little-endian */
-#define KTOS_CRC32_POLY   0xedb88320u
+#define KTOS_CRC32_POLY 0xedb88320u
 
 static uint32_t read_le32(const uint8_t *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
@@ -41,7 +41,7 @@ static void write_le32(uint8_t *p, uint32_t value) {
 
 uint32_t ktos_crc32(const void *data, size_t count, uint32_t initial) {
     const uint8_t *bytes = data;
-    uint32_t       crc   = ~initial;
+    uint32_t crc = ~initial;
 
     for (size_t i = 0; i < count; i++) {
         crc ^= bytes[i];
@@ -63,35 +63,35 @@ int ktos_packet_decode(ktos_packet *out, const void *data, size_t count) {
     }
 
     unsigned operation = raw[6] | ((unsigned)raw[7] << 8);
-    uint32_t id        = read_le32(raw + 8);
-    size_t   payload   = read_le32(raw + 24);
+    uint32_t id = read_le32(raw + 8);
+    size_t payload = read_le32(raw + 24);
 
-    if (operation < KTOS_PING || operation > KTOS_PCAP || payload > KTOS_RESPONSE_BYTES ||
+    if (operation < KTOS_PING || operation > KTOS_DEMOD || payload > KTOS_RESPONSE_BYTES ||
         payload != count - KTOS_HEADER_BYTES || id == 0) {
         return -EPROTO;
     }
 
     uint32_t crc = ktos_crc32(raw, 28, 0);
-    crc          = ktos_crc32(raw + KTOS_HEADER_BYTES, payload, crc);
+    crc = ktos_crc32(raw + KTOS_HEADER_BYTES, payload, crc);
     if (crc != read_le32(raw + 28)) {
         return -EBADMSG;
     }
 
     *out = (ktos_packet){
         .operation = (uint16_t)operation,
-        .id        = id,
-        .offset    = read_le32(raw + 12),
-        .total     = read_le32(raw + 16),
-        .status    = (int32_t)read_le32(raw + 20),
-        .data      = raw + KTOS_HEADER_BYTES,
-        .bytes     = payload,
+        .id = id,
+        .offset = read_le32(raw + 12),
+        .total = read_le32(raw + 16),
+        .status = (int32_t)read_le32(raw + 20),
+        .data = raw + KTOS_HEADER_BYTES,
+        .bytes = payload,
     };
     return 0;
 }
 
 int ktos_packet_encode(void *data, size_t capacity, const ktos_packet *packet, size_t *written) {
     if (!data || !packet || !written || (!packet->data && packet->bytes) || packet->id == 0 ||
-        packet->operation < KTOS_PING || packet->operation > KTOS_PCAP) {
+        packet->operation < KTOS_PING || packet->operation > KTOS_DEMOD) {
         return -EINVAL;
     }
     if (capacity < KTOS_HEADER_BYTES || packet->bytes > capacity - KTOS_HEADER_BYTES ||

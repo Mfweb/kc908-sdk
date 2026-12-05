@@ -42,7 +42,7 @@ static void set_test_env(const char *name, const char *value) {
 
 static void sleep_ms(unsigned ms) {
     struct timespec req = {
-        .tv_sec  = (time_t)(ms / 1000u),
+        .tv_sec = (time_t)(ms / 1000u),
         .tv_nsec = (long)(ms % 1000u) * 1000000L,
     };
     while (nanosleep(&req, &req) != 0 && errno == EINTR) {
@@ -58,8 +58,8 @@ int main(void) {
         char value[2] = {(char)('0' + kind), '\0'};
         set_test_env("KTOS_TEST_FAILURE", value);
         ktos_device *device = (ktos_device *)1;
-        char         error[512];
-        int          result = ktos_open(0, &device);
+        char error[512];
+        int result = ktos_open(0, &device);
         assert(result < 0 && !device);
         assert(ktos_error(NULL, error, sizeof(error)) == result && error[0]);
     }
@@ -87,7 +87,7 @@ int main(void) {
             /* Queued IQ RX across 5 MiB of monotonic 32-bit sequence words. */
             assert(ktos_iq_command(device, 6, NULL, 0) == 0);
             uint32_t *buffer = malloc(32768);
-            uint32_t  actual = 0;
+            uint32_t actual = 0;
             assert(buffer);
 
             uint32_t last = 0;
@@ -124,7 +124,7 @@ int main(void) {
             free(buffer);
         } else {
             /* Fragmented JSON RPC, input validation, and capacity reporting. */
-            char    *json   = malloc(65537);
+            char *json = malloc(65537);
             uint32_t needed = 0;
             assert(json);
 
@@ -137,16 +137,16 @@ int main(void) {
             /* VSA C convenience API coverage. */
             assert(ktos_vsa_enter(device) == 0);
             ktos_vsa_config vsa_cfg = {
-                .mask           = KTOS_VSA_CFG_FREQUENCY | KTOS_VSA_CFG_MODULATION |
-                                  KTOS_VSA_CFG_SYMBOL_RATE | KTOS_VSA_CFG_FILTER |
-                                  KTOS_VSA_CFG_ALPHA | KTOS_VSA_CFG_SYMBOLS | KTOS_VSA_CFG_PORT,
-                .frequency_hz   = 433920000.0,
-                .modulation     = KTOS_VSA_MOD_16QAM,
+                .mask = KTOS_VSA_CFG_FREQUENCY | KTOS_VSA_CFG_MODULATION |
+                        KTOS_VSA_CFG_SYMBOL_RATE | KTOS_VSA_CFG_FILTER | KTOS_VSA_CFG_ALPHA |
+                        KTOS_VSA_CFG_SYMBOLS | KTOS_VSA_CFG_PORT,
+                .frequency_hz = 433920000.0,
+                .modulation = KTOS_VSA_MOD_16QAM,
                 .symbol_rate_hz = 100000.0,
-                .filter         = KTOS_VSA_FILTER_RRC,
-                .alpha          = 0.35,
-                .symbols        = 512,
-                .port           = 2,
+                .filter = KTOS_VSA_FILTER_RRC,
+                .alpha = 0.35,
+                .symbols = 512,
+                .port = 2,
             };
             assert(ktos_vsa_configure(device, &vsa_cfg) == 0);
             ktos_vsa_config bad_cfg = {.mask = 0};
@@ -185,14 +185,13 @@ int main(void) {
             assert(ktos_drm_start(device, 1) == 0);
             assert(ktos_drm_start(device, 2) < 0);
             ktos_drm_config drm_cfg = {
-                .mask          = KTOS_DRM_CFG_FREQUENCY | KTOS_DRM_CFG_PROFILE |
-                                 KTOS_DRM_CFG_SERVICE | KTOS_DRM_CFG_STEREO |
-                                 KTOS_DRM_CFG_IQ_INVERT,
-                .profile       = KTOS_DRM_PROFILE_DRM30_10K,
+                .mask = KTOS_DRM_CFG_FREQUENCY | KTOS_DRM_CFG_PROFILE | KTOS_DRM_CFG_SERVICE |
+                        KTOS_DRM_CFG_STEREO | KTOS_DRM_CFG_IQ_INVERT,
+                .profile = KTOS_DRM_PROFILE_DRM30_10K,
                 .service_index = 0,
-                .stereo        = 1,
-                .iq_invert     = KTOS_DRM_IQ_NORMAL,
-                .frequency_hz  = 9650000.0,
+                .stereo = 1,
+                .iq_invert = KTOS_DRM_IQ_NORMAL,
+                .frequency_hz = 9650000.0,
             };
             assert(ktos_drm_configure(device, &drm_cfg) == 0);
             ktos_drm_config bad_drm_cfg = {.mask = 0};
@@ -225,7 +224,7 @@ int main(void) {
 
             /* High-level image upload/download with SHA-256 verification. */
             set_test_env("KTOS_TEST_IMAGE", "1");
-            uint8_t *image    = malloc(100000);
+            uint8_t *image = malloc(100000);
             uint8_t *download = malloc(100000);
             assert(image && download);
             for (unsigned i = 0; i < 100000; i++) {
@@ -264,15 +263,15 @@ int main(void) {
             /* Verify real-time PCAP/PCAPNG streaming API across all 4 protocols. */
             const uint32_t protos[4] = {KTOS_PCAP_PROTO_WIFI, KTOS_PCAP_PROTO_LORA,
                                         KTOS_PCAP_PROTO_BT, KTOS_PCAP_PROTO_ZIGBEE};
-            const uint32_t dlts[4]   = {127u, 270u, 256u, 283u};
-            const uint32_t fmts[4]   = {KTOS_PCAP_FMT_PCAP, KTOS_PCAP_FMT_PCAP,
-                                        KTOS_PCAP_FMT_PCAPNG, KTOS_PCAP_FMT_PCAPNG};
+            const uint32_t dlts[4] = {127u, 270u, 256u, 283u};
+            const uint32_t fmts[4] = {KTOS_PCAP_FMT_PCAP, KTOS_PCAP_FMT_PCAP, KTOS_PCAP_FMT_PCAPNG,
+                                      KTOS_PCAP_FMT_PCAPNG};
             for (unsigned p = 0; p < 4u; p++) {
                 ktos_pcap_start_config pcfg = {
-                    .protocol    = protos[p],
-                    .flags       = KTOS_PCAP_START_INCLUDE_HEADER | KTOS_PCAP_START_AUTO_LAUNCH |
-                                   KTOS_PCAP_START_LOCK_CHANNEL,
-                    .channel     = (protos[p] == KTOS_PCAP_PROTO_ZIGBEE) ? 15u : 6u,
+                    .protocol = protos[p],
+                    .flags = KTOS_PCAP_START_INCLUDE_HEADER | KTOS_PCAP_START_AUTO_LAUNCH |
+                             KTOS_PCAP_START_LOCK_CHANNEL,
+                    .channel = (protos[p] == KTOS_PCAP_PROTO_ZIGBEE) ? 15u : 6u,
                     .band_region = 0u,
                 };
                 ktos_pcap_status_info pst;
@@ -282,8 +281,8 @@ int main(void) {
                 assert(ktos_pcap_set_channel(device, 11u, 0u, 1u, &pst) == 0);
                 assert(pst.current_channel == 11u);
 
-                uint8_t             pbuf[4020];
-                uint32_t            got = 0u;
+                uint8_t pbuf[4020];
+                uint32_t got = 0u;
                 ktos_pcap_pull_info pinfo;
                 assert(ktos_pcap_pull(device, pst.session_id, pbuf, sizeof(pbuf), &got, &pinfo) ==
                        0);
@@ -295,6 +294,42 @@ int main(void) {
                                       &pst) == 0);
                 assert(pst.state == KTOS_PCAP_STATE_IDLE);
             }
+
+            /* Verify built-in demodulator PCM & telemetry streaming API (KTOS_DEMOD). */
+            ktos_demod_status_info dst;
+            assert(ktos_demod_status(device, &dst) == 0);
+            assert(dst.demod_mode == KTOS_DEMOD_MODE_FM && dst.tuned_freq_hz == 99100000u);
+            assert(dst.field_dbm_x10 == -520 && dst.stereo_blend_pct == 100u);
+            assert((dst.flags & KTOS_DEMOD_STAT_RX_RUNNING) != 0u);
+
+            ktos_demod_start_config dcfg = {
+                .format = KTOS_DEMOD_FMT_PCM16,
+                .channels = 2u,
+                .sample_rate_hz = 16000u,
+                .flags = KTOS_DEMOD_START_GATE_SQUELCH,
+            };
+            assert(ktos_demod_start(device, &dcfg, &dst) == 0);
+            assert(dst.state == KTOS_DEMOD_STATE_STREAMING && dst.channels == 2u &&
+                   dst.sample_rate_hz == 16000u && dst.session_id > 0u);
+            assert((dst.flags & KTOS_DEMOD_STAT_GATE_SQUELCH) != 0u);
+
+            uint8_t dbuf[4000];
+            uint32_t dgot = 0u;
+            ktos_demod_pull_info dinfo;
+            assert(ktos_demod_pull(device, dst.session_id, dbuf, sizeof(dbuf), &dgot, &dinfo) == 0);
+            assert(dgot == 4000u && dinfo.channels == 2u && dinfo.sample_rate_hz == 16000u &&
+                   dinfo.demod_mode == KTOS_DEMOD_MODE_FM && dinfo.tuned_freq_hz == 99100000u);
+            assert((dinfo.flags & KTOS_DEMOD_PULL_STREAMING) != 0u);
+            assert((dinfo.flags & KTOS_DEMOD_PULL_STEREO_LOCKED) != 0u);
+            /* Sample 4 of 1 kHz sine @ 16 kHz (phase = 4 * 2 = 8) peaks at +16384 on L. */
+            int16_t peak_l =
+                (int16_t)((uint16_t)dbuf[4u * 4u] | ((uint16_t)dbuf[4u * 4u + 1u] << 8));
+            assert(peak_l == 16384);
+
+            assert(ktos_demod_stop(device, dst.session_id, &dst) == 0);
+            assert(dst.state == KTOS_DEMOD_STATE_IDLE);
+            assert(ktos_demod_pull(device, dst.session_id, dbuf, sizeof(dbuf), &dgot, &dinfo) == 0);
+            assert(dgot == 0u && (dinfo.flags & KTOS_DEMOD_PULL_SESSION_ENDED) != 0u);
         }
 
         ktos_close(device);

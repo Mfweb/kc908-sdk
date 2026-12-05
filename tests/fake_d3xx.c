@@ -9,6 +9,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include "fake_demod_emu.h"
 #include "fake_pcap_emu.h"
 #include "ktos_protocol.h"
 
@@ -17,19 +18,19 @@
 
 #define FAKE_API __declspec(dllexport) ULONG WINAPI
 
-static uint8_t     queue[4096];
-static uint32_t    tx_id, received, total, sequence;
-static char        request_buf[4098];
-static char        result_buf[65536];
-static size_t      result_bytes;
-static uint8_t     image_buf[200000];
-static uint8_t     image_hash[32];
-static uint32_t    image_size, image_offset, image_id;
-static unsigned    device_mode;
-static unsigned    streams, submissions, stream_enabled;
-static void       *control_buffer;
+static uint8_t queue[4096];
+static uint32_t tx_id, received, total, sequence;
+static char request_buf[4098];
+static char result_buf[65536];
+static size_t result_bytes;
+static uint8_t image_buf[200000];
+static uint8_t image_hash[32];
+static uint32_t image_size, image_offset, image_id;
+static unsigned device_mode;
+static unsigned streams, submissions, stream_enabled;
+static void *control_buffer;
 static OVERLAPPED *control_overlap;
-static unsigned    control_ready, control_cancelled;
+static unsigned control_ready, control_cancelled;
 
 static int injected_failure(void) {
     char value[8] = {0};
@@ -52,9 +53,9 @@ static void handle_image_request(const uint8_t *p, size_t bytes) {
         ExitProcess(94);
     }
 
-    uint32_t op     = read_le32(p);
+    uint32_t op = read_le32(p);
     uint32_t offset = read_le32(p + 8);
-    uint32_t count  = read_le32(p + 12);
+    uint32_t count = read_le32(p + 12);
 
     memset(result_buf, 0, sizeof(result_buf));
     size_t payload = 0;
@@ -63,9 +64,9 @@ static void handle_image_request(const uint8_t *p, size_t bytes) {
         if (count > sizeof(image_buf) || bytes != 49) {
             ExitProcess(93);
         }
-        image_size   = count;
+        image_size = count;
         image_offset = 0;
-        image_id     = 7;
+        image_id = 7;
         memcpy(image_hash, p + 17, 32);
     } else if (op == 2) {
         if (offset != image_offset || offset + count > image_size || bytes != 16 + count) {
@@ -74,7 +75,7 @@ static void handle_image_request(const uint8_t *p, size_t bytes) {
         memcpy(image_buf + offset, p + 16, count);
         image_offset += count;
     } else if (op == 4) {
-        image_id     = 8;
+        image_id = 8;
         image_offset = 0;
     } else if (op == 5) {
         if (offset > image_size) {
@@ -88,7 +89,8 @@ static void handle_image_request(const uint8_t *p, size_t bytes) {
         image_offset = offset + (uint32_t)payload;
 
         char corrupt[8];
-        if (payload && GetEnvironmentVariableA("KTOS_TEST_IMAGE_CORRUPT", corrupt, sizeof(corrupt))) {
+        if (payload &&
+            GetEnvironmentVariableA("KTOS_TEST_IMAGE_CORRUPT", corrupt, sizeof(corrupt))) {
             result_buf[320] ^= 1;
         }
     } else if (op == 6) {
@@ -202,10 +204,10 @@ FAKE_API FT_GetOverlappedResult(void *handle, OVERLAPPED *overlap, ULONG *transf
         if (!status && !control_ready) {
             return 24;
         }
-        *transferred      = status ? 0 : 4096;
-        control_buffer    = NULL;
-        control_overlap   = NULL;
-        control_ready     = 0;
+        *transferred = status ? 0 : 4096;
+        control_buffer = NULL;
+        control_overlap = NULL;
+        control_ready = 0;
         control_cancelled = 0;
         return status;
     }
@@ -222,7 +224,7 @@ FAKE_API FT_SetStreamPipe(void *handle, BOOL all_write, BOOL all_read, UCHAR pip
     (void)size;
 
     streams++;
-    submissions    = 0;
+    submissions = 0;
     stream_enabled = 1;
     return 0;
 }
@@ -245,11 +247,11 @@ FAKE_API FT_ReadPipe(void *handle, UCHAR pipe, void *buffer, ULONG bytes, ULONG 
         if (bytes < 4096 || !overlap || control_buffer || injected_failure() == 4) {
             return 6;
         }
-        control_buffer    = buffer;
-        control_overlap   = overlap;
-        control_ready     = 0;
+        control_buffer = buffer;
+        control_overlap = overlap;
+        control_ready = 0;
         control_cancelled = 0;
-        *actual           = 0;
+        *actual = 0;
         return 24;
     }
 
@@ -295,9 +297,9 @@ FAKE_API FT_WritePipe(void *handle, UCHAR pipe, void *buffer, ULONG bytes, ULONG
         return 4;
     }
 
-    uint8_t *p  = buffer;
+    uint8_t *p = buffer;
     uint32_t op = read_le32(p + 8);
-    size_t   n  = (read_le32(p + 4) & 0xffffu) - 12u;
+    size_t n = (read_le32(p + 4) & 0xffffu) - 12u;
 
     if (op == 0x41) {
         char serial[20] = "KTOS-TEST";
@@ -337,8 +339,8 @@ FAKE_API FT_WritePipe(void *handle, UCHAR pipe, void *buffer, ULONG bytes, ULONG
 
     ktos_packet reply = {.operation = req.operation, .id = req.id};
     if (req.operation == KTOS_BEGIN) {
-        tx_id    = req.id;
-        total    = req.total;
+        tx_id = req.id;
+        total = req.total;
         received = 0;
     } else if (req.operation == KTOS_WRITE) {
         if (tx_id != req.id || req.offset != received ||
@@ -365,35 +367,31 @@ FAKE_API FT_WritePipe(void *handle, UCHAR pipe, void *buffer, ULONG bytes, ULONG
             memcpy(result_buf, "{\"ok\":true,\"data\":\"", 19);
             memcpy(result_buf + 16000 - 3, "\"}\n", 3);
         } else if (strcmp(request_buf, "agent vsa") == 0) {
-            strcpy(result_buf,
-                   "{\"ok\":true,\"active\":1,\"running\":1,\"locked\":1,"
-                   "\"config\":{\"modulation_name\":\"16QAM\",\"symbols\":512},"
-                   "\"metrics\":{\"evm_rms_pct\":2.34,\"mer_db\":32.6}}\n");
+            strcpy(result_buf, "{\"ok\":true,\"active\":1,\"running\":1,\"locked\":1,"
+                               "\"config\":{\"modulation_name\":\"16QAM\",\"symbols\":512},"
+                               "\"metrics\":{\"evm_rms_pct\":2.34,\"mer_db\":32.6}}\n");
         } else if (strncmp(request_buf, "agent vsa_frame", 15) == 0) {
-            strcpy(result_buf,
-                   "{\"ok\":true,\"sequence\":7,\"modulation_name\":\"16QAM\","
-                   "\"points\":[[0.31,0.31]],\"spectrum_db\":[-30.0]}\n");
+            strcpy(result_buf, "{\"ok\":true,\"sequence\":7,\"modulation_name\":\"16QAM\","
+                               "\"points\":[[0.31,0.31]],\"spectrum_db\":[-30.0]}\n");
         } else if (strcmp(request_buf, "agent gps") == 0) {
             strcpy(result_buf,
                    "{\"ok\":true,\"enabled\":1,\"active\":1,\"have_position\":true,"
                    "\"fix\":{\"mode\":\"3d\",\"latitude\":36.6512000,\"longitude\":117.1200000},"
                    "\"satellites_tracked\":6,\"satellites\":[{\"prn\":1,\"cn0_dbhz\":41.5}]}\n");
         } else if (strncmp(request_buf, "agent gps_track", 15) == 0) {
-            strcpy(result_buf,
-                   "{\"ok\":true,\"count\":1,\"offset\":0,\"next\":1,\"done\":true,"
-                   "\"points\":[{\"lat\":36.6512000,\"lon\":117.1200000}]}\n");
+            strcpy(result_buf, "{\"ok\":true,\"count\":1,\"offset\":0,\"next\":1,\"done\":true,"
+                               "\"points\":[{\"lat\":36.6512000,\"lon\":117.1200000}]}\n");
         } else if (strcmp(request_buf, "agent action gps_sync_location") == 0) {
             strcpy(result_buf, "{\"ok\":false,\"code\":-11,\"error\":\"Try again\"}\n");
         } else if (strcmp(request_buf, "agent drm") == 0) {
-            strcpy(result_buf,
-                   "{\"ok\":true,\"enabled\":1,\"active\":1,\"state\":\"audio\","
-                   "\"lock\":{\"time\":true,\"frame\":true,\"fac\":true,\"sdc\":true,"
-                   "\"msc\":true,\"audio\":true},"
-                   "\"profile\":\"auto\",\"robustness_mode\":\"B\",\"snr_db\":19.5,"
-                   "\"services_count\":1,\"active_service\":0,"
-                   "\"services\":[{\"index\":0,\"id\":1193046,\"label\":\"CNR-1\","
-                   "\"audio\":true,\"codec\":\"xHE-AAC\"}],"
-                   "\"text\":\"DRM Live\"}\n");
+            strcpy(result_buf, "{\"ok\":true,\"enabled\":1,\"active\":1,\"state\":\"audio\","
+                               "\"lock\":{\"time\":true,\"frame\":true,\"fac\":true,\"sdc\":true,"
+                               "\"msc\":true,\"audio\":true},"
+                               "\"profile\":\"auto\",\"robustness_mode\":\"B\",\"snr_db\":19.5,"
+                               "\"services_count\":1,\"active_service\":0,"
+                               "\"services\":[{\"index\":0,\"id\":1193046,\"label\":\"CNR-1\","
+                               "\"audio\":true,\"codec\":\"xHE-AAC\"}],"
+                               "\"text\":\"DRM Live\"}\n");
         } else {
             strcpy(result_buf, "{\"ok\":true}\n");
         }
@@ -401,8 +399,8 @@ FAKE_API FT_WritePipe(void *handle, UCHAR pipe, void *buffer, ULONG bytes, ULONG
         size_t length = (memcmp(request_buf, "image ", 6) == 0)   ? result_bytes
                         : (strcmp(request_buf, "agent fft") == 0) ? 16000
                                                                   : strlen(result_buf);
-        reply.offset  = req.offset;
-        reply.total   = (uint32_t)length;
+        reply.offset = req.offset;
+        reply.total = (uint32_t)length;
         if (req.offset > length) {
             return 6;
         }
@@ -413,18 +411,28 @@ FAKE_API FT_WritePipe(void *handle, UCHAR pipe, void *buffer, ULONG bytes, ULONG
         reply.data = (uint8_t *)result_buf + req.offset;
     } else if (req.operation == KTOS_PCAP) {
         const uint8_t *pcap_out = NULL;
-        size_t         pcap_len = 0;
-        int            rc       = fake_pcap_handle(req.data, req.bytes, &pcap_out, &pcap_len);
-        reply.status            = rc;
+        size_t pcap_len = 0;
+        int rc = fake_pcap_handle(req.data, req.bytes, &pcap_out, &pcap_len);
+        reply.status = rc;
         if (rc == 0) {
-            reply.data  = pcap_out;
+            reply.data = pcap_out;
             reply.bytes = pcap_len;
             reply.total = (uint32_t)pcap_len;
+        }
+    } else if (req.operation == KTOS_DEMOD) {
+        const uint8_t *demod_out = NULL;
+        size_t demod_len = 0;
+        int rc = fake_demod_handle(req.data, req.bytes, &demod_out, &demod_len);
+        reply.status = rc;
+        if (rc == 0) {
+            reply.data = demod_out;
+            reply.bytes = demod_len;
+            reply.total = (uint32_t)demod_len;
         }
     }
 
     uint8_t encoded[4076];
-    size_t  encoded_size = 0;
+    size_t encoded_size = 0;
     if (ktos_packet_encode(encoded, sizeof(encoded), &reply, &encoded_size) != 0) {
         return 6;
     }
