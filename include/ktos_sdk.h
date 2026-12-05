@@ -18,10 +18,10 @@
 #include <stdint.h>
 
 #ifdef _WIN32
-#define KTOS_API  __declspec(dllexport)
+#define KTOS_API __declspec(dllexport)
 #define KTOS_CALL __cdecl
 #else
-#define KTOS_API  __attribute__((visibility("default")))
+#define KTOS_API __attribute__((visibility("default")))
 #define KTOS_CALL
 #endif
 
@@ -35,73 +35,60 @@ extern "C" {
 
 typedef struct ktos_device ktos_device;
 
-enum {
-    KTOS_BACKEND_ORIGINAL = 0,
-    KTOS_BACKEND_CUSTOM   = 1
-};
+enum { KTOS_BACKEND_ORIGINAL = 0, KTOS_BACKEND_CUSTOM = 1 };
 
-enum {
-    KTOS_MODE_IQ  = 0,
-    KTOS_MODE_MCP = 1
-};
+enum { KTOS_MODE_IQ = 0, KTOS_MODE_MCP = 1 };
 
 typedef struct {
     uint32_t bytes;
     uint32_t width;
     uint32_t height;
     uint32_t format;
-    uint8_t  sha256[32];
-    char     device_path[256];
+    uint8_t sha256[32];
+    char device_path[256];
 } ktos_image_info;
 
 /* Vector Signal Analysis (VSA) enums and configuration mask. */
 enum ktos_vsa_modulation {
-    KTOS_VSA_MOD_BPSK      = 0,
-    KTOS_VSA_MOD_QPSK      = 1,
-    KTOS_VSA_MOD_OQPSK     = 2,
+    KTOS_VSA_MOD_BPSK = 0,
+    KTOS_VSA_MOD_QPSK = 1,
+    KTOS_VSA_MOD_OQPSK = 2,
     KTOS_VSA_MOD_PI4_DQPSK = 3,
-    KTOS_VSA_MOD_8PSK      = 4,
-    KTOS_VSA_MOD_16QAM     = 5,
-    KTOS_VSA_MOD_64QAM     = 6,
-    KTOS_VSA_MOD_2FSK      = 7,
-    KTOS_VSA_MOD_4FSK      = 8,
-    KTOS_VSA_MOD_MSK       = 9,
-    KTOS_VSA_MOD_GMSK      = 10
+    KTOS_VSA_MOD_8PSK = 4,
+    KTOS_VSA_MOD_16QAM = 5,
+    KTOS_VSA_MOD_64QAM = 6,
+    KTOS_VSA_MOD_2FSK = 7,
+    KTOS_VSA_MOD_4FSK = 8,
+    KTOS_VSA_MOD_MSK = 9,
+    KTOS_VSA_MOD_GMSK = 10
 };
 
 enum ktos_vsa_filter {
-    KTOS_VSA_FILTER_RRC      = 0,
-    KTOS_VSA_FILTER_RC       = 1,
+    KTOS_VSA_FILTER_RRC = 0,
+    KTOS_VSA_FILTER_RC = 1,
     KTOS_VSA_FILTER_GAUSSIAN = 2,
-    KTOS_VSA_FILTER_RECT     = 3
+    KTOS_VSA_FILTER_RECT = 3
 };
 
-enum ktos_vsa_equalizer {
-    KTOS_VSA_EQ_OFF      = 0,
-    KTOS_VSA_EQ_ADAPTIVE = 1
-};
+enum ktos_vsa_equalizer { KTOS_VSA_EQ_OFF = 0, KTOS_VSA_EQ_ADAPTIVE = 1 };
 
-enum ktos_vsa_view {
-    KTOS_VSA_VIEW_SPECTRUM = 0,
-    KTOS_VSA_VIEW_EYE      = 1,
-    KTOS_VSA_VIEW_EVM      = 2
-};
+enum ktos_vsa_view { KTOS_VSA_VIEW_SPECTRUM = 0, KTOS_VSA_VIEW_EYE = 1, KTOS_VSA_VIEW_EVM = 2 };
 
 enum ktos_vsa_config_mask {
-    KTOS_VSA_CFG_FREQUENCY     = 1u << 0,
-    KTOS_VSA_CFG_MODULATION    = 1u << 1,
-    KTOS_VSA_CFG_SYMBOL_RATE   = 1u << 2,
-    KTOS_VSA_CFG_FILTER        = 1u << 3,
-    KTOS_VSA_CFG_ALPHA         = 1u << 4,
-    KTOS_VSA_CFG_EQUALIZER     = 1u << 5,
-    KTOS_VSA_CFG_SYMBOLS       = 1u << 6,
-    KTOS_VSA_CFG_AVERAGE       = 1u << 7,
+    KTOS_VSA_CFG_FREQUENCY = 1u << 0,
+    KTOS_VSA_CFG_MODULATION = 1u << 1,
+    KTOS_VSA_CFG_SYMBOL_RATE = 1u << 2,
+    KTOS_VSA_CFG_FILTER = 1u << 3,
+    KTOS_VSA_CFG_ALPHA = 1u << 4,
+    KTOS_VSA_CFG_EQUALIZER = 1u << 5,
+    KTOS_VSA_CFG_SYMBOLS = 1u << 6,
+    KTOS_VSA_CFG_AVERAGE = 1u << 7,
     KTOS_VSA_CFG_FSK_DEVIATION = 1u << 8,
-    KTOS_VSA_CFG_PORT          = 1u << 9,
-    KTOS_VSA_CFG_ATT           = 1u << 10,
-    KTOS_VSA_CFG_AMP           = 1u << 11,
-    KTOS_VSA_CFG_IF_GAIN       = 1u << 12,
-    KTOS_VSA_CFG_ALL           = (1u << 13) - 1u
+    KTOS_VSA_CFG_PORT = 1u << 9,
+    KTOS_VSA_CFG_ATT = 1u << 10,
+    KTOS_VSA_CFG_AMP = 1u << 11,
+    KTOS_VSA_CFG_IF_GAIN = 1u << 12,
+    KTOS_VSA_CFG_ALL = (1u << 13) - 1u
 };
 
 typedef struct {
@@ -115,10 +102,10 @@ typedef struct {
     uint32_t att_db;
     uint32_t amp_mode;
     uint32_t if_gain_db;
-    double   frequency_hz;
-    double   symbol_rate_hz;
-    double   alpha;
-    double   fsk_deviation_hz;
+    double frequency_hz;
+    double symbol_rate_hz;
+    double alpha;
+    double fsk_deviation_hz;
 } ktos_vsa_config;
 
 /* Sentinel for ktos_gps_sync_clock() to derive timezone from GPS coordinates. */
@@ -126,25 +113,21 @@ typedef struct {
 
 /* Digital Radio Mondiale (DRM30 / DRM+) enums and configuration mask. */
 enum ktos_drm_profile {
-    KTOS_DRM_PROFILE_AUTO      = 0,
+    KTOS_DRM_PROFILE_AUTO = 0,
     KTOS_DRM_PROFILE_DRM30_10K = 1,
     KTOS_DRM_PROFILE_DRM30_20K = 2,
     KTOS_DRM_PROFILE_DRMP_100K = 3
 };
 
-enum ktos_drm_iq_invert {
-    KTOS_DRM_IQ_AUTO   = 0,
-    KTOS_DRM_IQ_NORMAL = 1,
-    KTOS_DRM_IQ_INVERT = 2
-};
+enum ktos_drm_iq_invert { KTOS_DRM_IQ_AUTO = 0, KTOS_DRM_IQ_NORMAL = 1, KTOS_DRM_IQ_INVERT = 2 };
 
 enum ktos_drm_config_mask {
     KTOS_DRM_CFG_FREQUENCY = 1u << 0,
-    KTOS_DRM_CFG_PROFILE   = 1u << 1,
-    KTOS_DRM_CFG_SERVICE   = 1u << 2,
-    KTOS_DRM_CFG_STEREO    = 1u << 3,
+    KTOS_DRM_CFG_PROFILE = 1u << 1,
+    KTOS_DRM_CFG_SERVICE = 1u << 2,
+    KTOS_DRM_CFG_STEREO = 1u << 3,
     KTOS_DRM_CFG_IQ_INVERT = 1u << 4,
-    KTOS_DRM_CFG_ALL       = (1u << 5) - 1u
+    KTOS_DRM_CFG_ALL = (1u << 5) - 1u
 };
 
 typedef struct {
@@ -153,7 +136,7 @@ typedef struct {
     uint32_t service_index;
     uint32_t stereo;
     uint32_t iq_invert;
-    double   frequency_hz;
+    double frequency_hz;
 } ktos_drm_config;
 
 /* -------------------------------------------------------------------------- */
@@ -340,43 +323,39 @@ KTOS_API int KTOS_CALL ktos_iq_stop(ktos_device *device);
 /* -------------------------------------------------------------------------- */
 
 enum ktos_pcap_protocol {
-    KTOS_PCAP_PROTO_AUTO   = 0,
-    KTOS_PCAP_PROTO_WIFI   = 1,
-    KTOS_PCAP_PROTO_LORA   = 2,
-    KTOS_PCAP_PROTO_BT     = 3,
+    KTOS_PCAP_PROTO_AUTO = 0,
+    KTOS_PCAP_PROTO_WIFI = 1,
+    KTOS_PCAP_PROTO_LORA = 2,
+    KTOS_PCAP_PROTO_BT = 3,
     KTOS_PCAP_PROTO_ZIGBEE = 4
 };
 
-enum ktos_pcap_format {
-    KTOS_PCAP_FMT_NONE   = 0,
-    KTOS_PCAP_FMT_PCAP   = 1,
-    KTOS_PCAP_FMT_PCAPNG = 2
-};
+enum ktos_pcap_format { KTOS_PCAP_FMT_NONE = 0, KTOS_PCAP_FMT_PCAP = 1, KTOS_PCAP_FMT_PCAPNG = 2 };
 
 enum ktos_pcap_state {
-    KTOS_PCAP_STATE_IDLE      = 0,
-    KTOS_PCAP_STATE_STARTING  = 1,
+    KTOS_PCAP_STATE_IDLE = 0,
+    KTOS_PCAP_STATE_STARTING = 1,
     KTOS_PCAP_STATE_STREAMING = 2,
-    KTOS_PCAP_STATE_STOPPING  = 3,
-    KTOS_PCAP_STATE_ERROR     = 4
+    KTOS_PCAP_STATE_STOPPING = 3,
+    KTOS_PCAP_STATE_ERROR = 4
 };
 
 enum ktos_pcap_start_flags {
     KTOS_PCAP_START_INCLUDE_HEADER = 1u << 0,
-    KTOS_PCAP_START_AUTO_LAUNCH    = 1u << 1,
-    KTOS_PCAP_START_LOCK_CHANNEL   = 1u << 2
+    KTOS_PCAP_START_AUTO_LAUNCH = 1u << 1,
+    KTOS_PCAP_START_LOCK_CHANNEL = 1u << 2
 };
 
 enum ktos_pcap_stop_flags {
     KTOS_PCAP_STOP_ANALYZER_IF_AUTO = 1u << 0,
-    KTOS_PCAP_STOP_ANALYZER_FORCE   = 1u << 1
+    KTOS_PCAP_STOP_ANALYZER_FORCE = 1u << 1
 };
 
 enum ktos_pcap_pull_flags {
-    KTOS_PCAP_PULL_STREAMING       = 1u << 0,
-    KTOS_PCAP_PULL_MORE_DATA       = 1u << 1,
+    KTOS_PCAP_PULL_STREAMING = 1u << 0,
+    KTOS_PCAP_PULL_MORE_DATA = 1u << 1,
     KTOS_PCAP_PULL_HEADER_INCLUDED = 1u << 2,
-    KTOS_PCAP_PULL_SESSION_ENDED   = 1u << 3
+    KTOS_PCAP_PULL_SESSION_ENDED = 1u << 3
 };
 
 typedef struct {
@@ -398,7 +377,7 @@ typedef struct {
     uint64_t frames_pushed;
     uint64_t frames_dropped;
     uint32_t queued_bytes;
-    int32_t  last_error;
+    int32_t last_error;
 } ktos_pcap_status_info;
 
 typedef struct {
@@ -432,6 +411,137 @@ KTOS_API int KTOS_CALL ktos_pcap_set_channel(ktos_device *device, uint32_t chann
 KTOS_API int KTOS_CALL ktos_pcap_pull(ktos_device *device, uint32_t session_id, void *buffer,
                                       uint32_t capacity, uint32_t *actual,
                                       ktos_pcap_pull_info *info);
+
+/* -------------------------------------------------------------------------- */
+/* Built-in receiver demodulator PCM & telemetry streaming (KTOS_DEMOD)       */
+/* -------------------------------------------------------------------------- */
+
+#define KTOS_DEMOD_FIELD_DBM_INVALID (-32768)
+#define KTOS_DEMOD_LEVEL_DBFS_FLOOR (-1200)
+
+enum ktos_demod_mode {
+    KTOS_DEMOD_MODE_NONE = 0,
+    KTOS_DEMOD_MODE_FM = 1,
+    KTOS_DEMOD_MODE_AM = 2,
+    KTOS_DEMOD_MODE_USB = 3,
+    KTOS_DEMOD_MODE_LSB = 4,
+    KTOS_DEMOD_MODE_CW = 5,
+    KTOS_DEMOD_MODE_IQ = 6,
+    KTOS_DEMOD_MODE_DPMR = 7,
+    KTOS_DEMOD_MODE_DMR = 8,
+    KTOS_DEMOD_MODE_PDT = 9,
+    KTOS_DEMOD_MODE_NXDN48 = 10,
+    KTOS_DEMOD_MODE_NXDN96 = 11,
+    KTOS_DEMOD_MODE_P25 = 12,
+    KTOS_DEMOD_MODE_YSF = 13,
+    KTOS_DEMOD_MODE_DSTAR = 14,
+    KTOS_DEMOD_MODE_TETRA = 15,
+    KTOS_DEMOD_MODE_DTMB = 18,
+    KTOS_DEMOD_MODE_DRM = 19,
+    KTOS_DEMOD_MODE_WEFAX = 20,
+    KTOS_DEMOD_MODE_FIELD_TONE = 255
+};
+
+enum ktos_demod_format {
+    KTOS_DEMOD_FMT_NONE = 0,
+    KTOS_DEMOD_FMT_PCM16 = 1 /* Signed 16-bit LE PCM (mono or interleaved L, R) */
+};
+
+enum ktos_demod_state {
+    KTOS_DEMOD_STATE_IDLE = 0,
+    KTOS_DEMOD_STATE_WAITING_RX = 1,
+    KTOS_DEMOD_STATE_STREAMING = 2,
+    KTOS_DEMOD_STATE_ERROR = 3
+};
+
+enum ktos_demod_start_flags {
+    KTOS_DEMOD_START_GATE_SQUELCH = 1u << 0 /* Zero audio while receiver squelch is closed */
+};
+
+enum ktos_demod_status_flags {
+    KTOS_DEMOD_STAT_STREAMING = 1u << 0,
+    KTOS_DEMOD_STAT_RX_RUNNING = 1u << 1,
+    KTOS_DEMOD_STAT_SQUELCH_OPEN = 1u << 2,
+    KTOS_DEMOD_STAT_STEREO_ACTIVE = 1u << 3,
+    KTOS_DEMOD_STAT_STEREO_LOCKED = 1u << 4,
+    KTOS_DEMOD_STAT_MUTED = 1u << 5,
+    KTOS_DEMOD_STAT_OVERFLOW_SEEN = 1u << 6,
+    KTOS_DEMOD_STAT_GATE_SQUELCH = 1u << 7
+};
+
+enum ktos_demod_pull_flags {
+    KTOS_DEMOD_PULL_STREAMING = 1u << 0,
+    KTOS_DEMOD_PULL_MORE_DATA = 1u << 1,
+    KTOS_DEMOD_PULL_SESSION_ENDED = 1u << 2,
+    KTOS_DEMOD_PULL_SQUELCH_OPEN = 1u << 3,
+    KTOS_DEMOD_PULL_STEREO_ACTIVE = 1u << 4,
+    KTOS_DEMOD_PULL_STEREO_LOCKED = 1u << 5,
+    KTOS_DEMOD_PULL_DISCONTINUITY = 1u << 6,
+    KTOS_DEMOD_PULL_MUTED = 1u << 7
+};
+
+typedef struct {
+    uint32_t format;         /* enum ktos_demod_format (0 or 1 = PCM16LE) */
+    uint32_t channels;       /* 0=auto, 1=mono, 2=stereo */
+    uint32_t sample_rate_hz; /* 0 or 32000, 16000, 8000 */
+    uint32_t flags;          /* bitmask of ktos_demod_start_flags */
+} ktos_demod_start_config;
+
+typedef struct {
+    uint32_t demod_mode;      /* enum ktos_demod_mode */
+    uint32_t format;          /* enum ktos_demod_format */
+    uint32_t state;           /* enum ktos_demod_state */
+    uint32_t channels;        /* Active stream channels (1=mono, 2=stereo) */
+    uint32_t native_channels; /* Native demodulator channels (1 or 2) */
+    uint32_t session_id;
+    uint32_t sample_rate_hz;   /* Output PCM sample rate (8000, 16000, or 32000) */
+    uint32_t bandwidth_hz;     /* Active receiver bandwidth in Hz */
+    uint32_t flags;            /* bitmask of ktos_demod_status_flags */
+    uint32_t stereo_blend_pct; /* FM stereo blend percentage (0..100) */
+    int32_t field_dbm_x10;     /* Calibrated field in 0.1 dBm (KTOS_DEMOD_FIELD_DBM_INVALID) */
+    int32_t rms_dbfs_x10;      /* Live audio RMS level in 0.1 dBFS */
+    int32_t peak_dbfs_x10;     /* Live audio peak level in 0.1 dBFS */
+    int32_t last_error;        /* 0 or negative errno */
+    uint64_t tuned_freq_hz;    /* Tuned RF frequency in Hz */
+    uint64_t frames_pushed;
+    uint64_t frames_dropped;
+    uint32_t queued_bytes;
+    uint32_t reserved;
+} ktos_demod_status_info;
+
+typedef struct {
+    uint32_t demod_mode;
+    uint32_t format;
+    uint32_t state;
+    uint32_t channels;
+    uint32_t session_id;
+    uint32_t flags;
+    uint32_t sample_rate_hz;
+    uint32_t bandwidth_hz;
+    uint32_t stereo_blend_pct;
+    int32_t field_dbm_x10;
+    uint64_t tuned_freq_hz;
+    uint32_t frames_dropped;
+    uint32_t queued_bytes_after;
+} ktos_demod_pull_info;
+
+/* Queries active receiver demodulator telemetry and USB3 audio stream counters. */
+KTOS_API int KTOS_CALL ktos_demod_status(ktos_device *device, ktos_demod_status_info *out);
+
+/* Starts streaming built-in receiver demodulator PCM over USB3 (non-intrusive tap).
+ * Pass NULL for `config` to use defaults (PCM16LE, auto channels, 32000 Hz). */
+KTOS_API int KTOS_CALL ktos_demod_start(ktos_device *device, const ktos_demod_start_config *config,
+                                        ktos_demod_status_info *out);
+
+/* Stops built-in demodulator PCM streaming (`session_id` = 0 stops any active session). */
+KTOS_API int KTOS_CALL ktos_demod_stop(ktos_device *device, uint32_t session_id,
+                                       ktos_demod_status_info *out);
+
+/* Pulls the next frame-aligned chunk of signed 16-bit LE PCM bytes (up to 4000 bytes/call).
+ * `*actual` receives the number of PCM bytes written to `buffer` (0 when idle/empty). */
+KTOS_API int KTOS_CALL ktos_demod_pull(ktos_device *device, uint32_t session_id, void *buffer,
+                                       uint32_t capacity, uint32_t *actual,
+                                       ktos_demod_pull_info *info);
 
 /* -------------------------------------------------------------------------- */
 /* Legacy Windows vendor 1.3.4 compatibility                                  */

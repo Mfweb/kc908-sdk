@@ -12,6 +12,7 @@
 - **高速重叠 IQ 流**：使用四个 1 MiB 重叠接收槽持续读取 FT601 数据，调用方可按任意 4 字节对齐块消费。
 - **控制 RPC 与二进制传输**：提供带 CRC-32 校验的分片 JSON 控制接口（`ktos_rpc`）、调制分析（VSA）、软件 GPS L1 与 DRM30/DRM+ 数字广播封装接口（`ktos_vsa_*`、`ktos_gps_*`、`ktos_drm_*`），以及带整文件 SHA-256 校验的图片上传/下载接口（`ktos_image_upload`、`ktos_image_download`、`ktos_image_request`）。
 - **实时 PCAP/PCAPNG 协议抓包流**：提供基于 `KTOS_PCAP` 的实时抓包流接口（`ktos_pcap_status`、`ktos_pcap_start`、`ktos_pcap_stop`、`ktos_pcap_set_channel`、`ktos_pcap_pull`），支持 Wi-Fi、LoRa、Bluetooth 与 Zigbee 协议分析器的 USB3 实时抓包拉流及在线切信道（适用于 Wireshark / extcap 等工具）。
+- **内置解调器音频与遥测流**：提供无侵入 `KTOS_DEMOD` 接口（`ktos_demod_status`、`ktos_demod_start`、`ktos_demod_stop`、`ktos_demod_pull`），支持实时拉取 FM/AM/SSB/CW/数字语音/DRM/WEFAX/DTMB 等内置解调器的 PCM16LE 音频（8/16/32 kHz 单声道或立体声）及场强、静噪、FM 立体声锁定与音频电平遥测。
 - **原有上位机兼容**：导出 `kcsdr_init()` 26 项 Windows 1.3.4 函数表，供原有 32/64 位桌面软件直接替换使用（不含网络连接及私有工厂校准接口）。
 - **GNU Radio 3.10**：默认启用 Python complex64 IQ 收发块及 GNU Radio Companion 图形定义，通过公开 C ABI 支持 Windows 和 Linux。
 
@@ -24,7 +25,8 @@
 ├── include/
 │   ├── ktos_sdk.h             # 公开 C ABI 头文件
 │   ├── image_protocol.h       # 二进制 SD 图片/应用传输协议定义
-│   └── pcap_usb_protocol.h    # 二进制 KTOS_PCAP USB3 抓包流协议定义
+│   ├── pcap_usb_protocol.h    # 二进制 KTOS_PCAP USB3 抓包流协议定义
+│   └── demod_usb_protocol.h   # 二进制 KTOS_DEMOD 内置解调器输出协议定义
 ├── resources/
 │   ├── version.rc.in          # Windows 文件版本资源模板
 │   └── 99-kc908-ft601.rules   # Linux FT601 (0403:601f) udev 权限规则
@@ -34,6 +36,7 @@
 │   ├── vsa_gps.c              # 调制分析（VSA）与软件 GPS L1 C 封装接口
 │   ├── drm.c                  # DRM30 / DRM+ 数字广播 C 封装接口
 │   ├── pcap.c                 # 实时 PCAP / PCAPNG 协议抓包流客户端（KTOS_PCAP）
+│   ├── demod.c                # 内置解调器 PCM 与遥测流客户端（KTOS_DEMOD）
 │   ├── transport_windows.c    # Windows FTDI D3XX 传输与重叠 IQ 队列
 │   ├── transport_linux.c      # Linux libusb-1.0 FT601 传输与异步 IQ 队列
 │   ├── image.c                # 带 SHA-256 校验的高层图片上传/下载接口
@@ -44,7 +47,8 @@
     ├── fake_d3xx.c            # Windows 离线测试用 FT601 模拟器（严禁随发布包分发）
     ├── fake_libusb.c          # Linux 离线测试用 FT601 libusb 模拟器（严禁随发布包分发）
     ├── fake_pcap_emu.h        # 离线测试用 KTOS_PCAP 共享模拟器（严禁随发布包分发）
-    ├── test_sdk.c             # 协议协商、IQ 流、RPC、图片、PCAP 与旧 ABI 单测
+    ├── fake_demod_emu.h       # 离线测试用 KTOS_DEMOD 共享模拟器（严禁随发布包分发）
+    ├── test_sdk.c             # 协议协商、IQ 流、RPC、图片、PCAP、解调流与旧 ABI 单测
     └── test_dynamic.c         # 动态加载/卸载与线程隔离错误测试
 ```
 
