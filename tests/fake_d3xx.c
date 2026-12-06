@@ -296,6 +296,10 @@ FAKE_API FT_WritePipe(void *handle, UCHAR pipe, void *buffer, ULONG bytes, ULONG
     if (injected_failure() == 5) {
         return 4;
     }
+    if (injected_failure() == 7) {
+        /* Simulate a wedged control IN pipe: OUT succeeds but IN never completes. */
+        return 0;
+    }
 
     uint8_t *p = buffer;
     uint32_t op = read_le32(p + 8);
@@ -392,6 +396,13 @@ FAKE_API FT_WritePipe(void *handle, UCHAR pipe, void *buffer, ULONG bytes, ULONG
                                "\"services\":[{\"index\":0,\"id\":1193046,\"label\":\"CNR-1\","
                                "\"audio\":true,\"codec\":\"xHE-AAC\"}],"
                                "\"text\":\"DRM Live\"}\n");
+        } else if (strcmp(request_buf, "agent action stop") == 0) {
+            char forbid[8];
+            if (GetEnvironmentVariableA("KTOS_TEST_FORBID_STOP", forbid, sizeof(forbid)) &&
+                forbid[0] == '1') {
+                ExitProcess(96);
+            }
+            strcpy(result_buf, "{\"ok\":true}\n");
         } else {
             strcpy(result_buf, "{\"ok\":true}\n");
         }

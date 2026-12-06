@@ -202,6 +202,11 @@ static int handle_control_out(const uint8_t *p, int length, int *actual) {
     if (injected_failure() == 5) {
         return LIBUSB_ERROR_IO;
     }
+    if (injected_failure() == 7) {
+        /* Simulate a wedged control IN pipe: OUT succeeds but IN never completes. */
+        *actual = 200;
+        return LIBUSB_SUCCESS;
+    }
 
     *actual = 200;
     uint32_t op = read_le32(p + 8);
@@ -259,6 +264,9 @@ static int handle_control_out(const uint8_t *p, int length, int *actual) {
         request_buf[received] = '\0';
         if (received != total) {
             return LIBUSB_ERROR_INVALID_PARAM;
+        }
+        if (strcmp(request_buf, "agent action stop") == 0 && env_enabled("KTOS_TEST_FORBID_STOP")) {
+            _exit(98);
         }
         if (memcmp(request_buf, "image ", 6) == 0) {
             if (env_enabled("KTOS_TEST_IMAGE")) {
@@ -660,6 +668,11 @@ FAKE_API int libusb_handle_events_timeout_completed(libusb_context *ctx, struct 
         if (ready_list[i]->callback) {
             ready_list[i]->callback(ready_list[i]);
         }
+    }
+    if (ready_count == 0 && tv && (tv->tv_sec > 0 || tv->tv_usec > 0)) {
+        useconds_t delay = (tv->tv_sec > 0 || tv->tv_usec > 20000) ? 20000u
+                                                                   : (useconds_t)tv->tv_usec;
+        usleep(delay);
     }
     return LIBUSB_SUCCESS;
 }

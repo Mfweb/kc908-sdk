@@ -88,10 +88,34 @@ static void control_abort(ktos_device *device) {
     sdk_transport *t = &device->transport;
     t->api.abort(t->handle, PIPE_CTRL_IN);
     if (t->control_pending) {
-        ULONG bytes  = 0;
-        ULONG status = t->api.complete(t->handle, &t->control_overlap, &bytes, TRUE);
-        if (status != FT_IO_PENDING && status != FT_IO_INCOMPLETE) {
-            t->control_pending = 0;
+        uint64_t deadline = sdk_monotonic_ms() + 500u;
+        for (;;) {
+            ULONG bytes  = 0;
+            ULONG status = t->api.complete(t->handle, &t->control_overlap, &bytes, FALSE);
+            if (status != FT_IO_PENDING && status != FT_IO_INCOMPLETE) {
+                t->control_pending = 0;
+                break;
+            }
+            uint64_t now = sdk_monotonic_ms();
+            if (now >= deadline) {
+                break;
+            }
+            DWORD wait_ms = (DWORD)(deadline - now);
+            if (wait_ms > 20u) {
+                wait_ms = 20u;
+            }
+            if (t->control_overlap.hEvent) {
+                if (WaitForSingleObject(t->control_overlap.hEvent, wait_ms) == WAIT_OBJECT_0) {
+                    status = t->api.complete(t->handle, &t->control_overlap, &bytes, FALSE);
+                    if (status != FT_IO_PENDING && status != FT_IO_INCOMPLETE) {
+                        t->control_pending = 0;
+                        break;
+                    }
+                    sdk_sleep_ms(1u);
+                }
+            } else {
+                sdk_sleep_ms(wait_ms > 5u ? 5u : wait_ms);
+            }
         }
     }
 }
@@ -133,12 +157,38 @@ static int control_submit(ktos_device *device, size_t offset) {
     return 0;
 }
 
-static int control_complete(ktos_device *device, ULONG *actual) {
+static int control_complete(ktos_device *device, ULONG *actual, uint64_t deadline_ms) {
     sdk_transport *t = &device->transport;
     if (t->control_pending) {
-        ULONG status = t->api.complete(t->handle, &t->control_overlap, &t->control_bytes, TRUE);
-        if (status != FT_IO_PENDING && status != FT_IO_INCOMPLETE) {
-            t->control_pending = 0;
+        ULONG status = FT_IO_INCOMPLETE;
+        for (;;) {
+            status = t->api.complete(t->handle, &t->control_overlap, &t->control_bytes, FALSE);
+            if (status != FT_IO_PENDING && status != FT_IO_INCOMPLETE) {
+                t->control_pending = 0;
+                break;
+            }
+            uint64_t now = sdk_monotonic_ms();
+            if (now >= deadline_ms) {
+                control_abort(device);
+                return sdk_failure(device, -ETIMEDOUT, "control completion timeout");
+            }
+            DWORD wait_ms = (DWORD)(deadline_ms - now);
+            if (wait_ms > 50u) {
+                wait_ms = 50u;
+            }
+            if (t->control_overlap.hEvent) {
+                if (WaitForSingleObject(t->control_overlap.hEvent, wait_ms) == WAIT_OBJECT_0) {
+                    status = t->api.complete(t->handle, &t->control_overlap, &t->control_bytes,
+                                             FALSE);
+                    if (status != FT_IO_PENDING && status != FT_IO_INCOMPLETE) {
+                        t->control_pending = 0;
+                        break;
+                    }
+                    sdk_sleep_ms(1u);
+                }
+            } else {
+                sdk_sleep_ms(wait_ms > 5u ? 5u : wait_ms);
+            }
         }
         if (status) {
             control_abort(device);
@@ -281,7 +331,7 @@ int sdk_wire(ktos_device *device, uint32_t op, const void *data, size_t size, ui
 
     while (sdk_monotonic_ms() < deadline) {
         actual = 0;
-        error  = control_complete(device, &actual);
+        error  = control_complete(device, &actual, deadline);
         if (error) {
             return error;
         }
