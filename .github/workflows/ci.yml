@@ -63,6 +63,8 @@ jobs:
           exports="$(objdump -p build/kcsdr.dll | tr -d '\r')"
           for sym in ktos_sdk_version ktos_open ktos_close ktos_identity ktos_error \
                      ktos_rpc ktos_image_request ktos_iq_read ktos_iq_write ktos_iq_stop \
+                     ktos_pcap_status ktos_pcap_start ktos_pcap_stop ktos_pcap_set_channel ktos_pcap_pull \
+                     ktos_demod_status ktos_demod_start ktos_demod_stop ktos_demod_pull \
                      kcsdr_init; do
             echo "$exports" | grep -Eq "[[:space:]]${sym}$" || {
               echo "Missing exported symbol: $sym" >&2
@@ -111,6 +113,8 @@ jobs:
           Copy-Item -LiteralPath 'build/kcsdr.dll' -Destination (Join-Path $stage 'kcsdr.dll')
           Copy-Item -LiteralPath 'include/ktos_sdk.h' -Destination (Join-Path $stage 'include/ktos_sdk.h')
           Copy-Item -LiteralPath 'include/image_protocol.h' -Destination (Join-Path $stage 'include/image_protocol.h')
+          Copy-Item -LiteralPath 'include/pcap_usb_protocol.h' -Destination (Join-Path $stage 'include/pcap_usb_protocol.h')
+          Copy-Item -LiteralPath 'include/demod_usb_protocol.h' -Destination (Join-Path $stage 'include/demod_usb_protocol.h')
           Copy-Item -LiteralPath 'LICENSE' -Destination (Join-Path $stage 'LICENSE')
           Copy-Item -LiteralPath 'README.md' -Destination (Join-Path $stage 'README.md')
           Copy-Item -LiteralPath 'README.zh-CN.md' -Destination (Join-Path $stage 'README.zh-CN.md')
@@ -247,6 +251,8 @@ jobs:
 
           for sym in ktos_sdk_version ktos_open ktos_close ktos_identity ktos_error \
                      ktos_rpc ktos_image_request ktos_iq_read ktos_iq_write ktos_iq_stop \
+                     ktos_pcap_status ktos_pcap_start ktos_pcap_stop ktos_pcap_set_channel ktos_pcap_pull \
+                     ktos_demod_status ktos_demod_start ktos_demod_stop ktos_demod_pull \
                      kcsdr_init; do
             "${{ matrix.nm }}" -D --defined-only build/libkcsdr.so | grep -Eq "[[:space:]]${sym}$" || {
               echo "Missing exported symbol: $sym" >&2
@@ -274,6 +280,8 @@ jobs:
           cp -f resources/99-kc908-ft601.rules "${stage}/99-kc908-ft601.rules"
           cp -f include/ktos_sdk.h "${stage}/include/ktos_sdk.h"
           cp -f include/image_protocol.h "${stage}/include/image_protocol.h"
+          cp -f include/pcap_usb_protocol.h "${stage}/include/pcap_usb_protocol.h"
+          cp -f include/demod_usb_protocol.h "${stage}/include/demod_usb_protocol.h"
           cp -f LICENSE README.md README.zh-CN.md "${stage}/"
 
           mkdir -p "${stage}/gnuradio/python/kc908" "${stage}/gnuradio/grc" "${stage}/gnuradio/examples"
