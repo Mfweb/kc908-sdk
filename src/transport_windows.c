@@ -386,6 +386,19 @@ int sdk_wire(ktos_device *device, uint32_t op, const void *data, size_t size, ui
 /* Overlapped IQ RX streaming and synchronous IQ TX                           */
 /* -------------------------------------------------------------------------- */
 
+/* A previous owner may have exited without draining its stream. Clear
+ * the data pipe after the control handshake, before RX can start. */
+int sdk_rx_reset_session(ktos_device *device) {
+    sdk_transport *t = &device->transport;
+    ULONG status = t->api.stream(t->handle, FALSE, FALSE, PIPE_IQ_IN, IQ_CHUNK);
+    if (status) {
+        return sdk_ft(device, status, "IQ reset stream");
+    }
+    ULONG aborted = t->api.abort(t->handle, PIPE_IQ_IN);
+    ULONG cleared = t->api.clear(t->handle, FALSE, FALSE, PIPE_IQ_IN);
+    return sdk_ft(device, aborted ? aborted : cleared, "IQ reset");
+}
+
 static int submit_iq_slot(ktos_device *device, iq_slot *slot) {
     sdk_transport *t      = &device->transport;
     ULONG          actual = 0;
@@ -491,6 +504,28 @@ void sdk_rx_release(ktos_device *device) {
     device->slot      = 0;
 }
 
+/* A stale stream can leave even the first overlapped read pending past
+ * the driver timeout. Leave it owned until sdk_rx_release aborts the pipe. */
+static int complete_iq(ktos_device *device, iq_slot *slot) {
+    sdk_transport *t = &device->transport;
+    uint64_t deadline = sdk_monotonic_ms() + 2500;
+    for (;;) {
+        ULONG result = t->api.complete(t->handle, &slot->overlap, &slot->bytes, FALSE);
+        if (result != FT_IO_PENDING && result != FT_IO_INCOMPLETE) {
+            slot->pending = 0;
+            return sdk_ft(device, result, "IQ completion");
+        }
+        if (sdk_monotonic_ms() >= deadline || sdk_atomic_load(&device->stopping)) {
+            return sdk_failure(device, -ETIMEDOUT, "IQ completion timeout");
+        }
+        if (slot->overlap.hEvent) {
+            WaitForSingleObject(slot->overlap.hEvent, 50);
+        } else {
+            sdk_sleep_ms(1);
+        }
+    }
+}
+
 int KTOS_CALL ktos_iq_read(ktos_device *device, void *data, uint32_t bytes, uint32_t *actual) {
     if (!device || !data || !actual || !bytes || (bytes % 4) != 0) {
         return -EINVAL;
@@ -530,13 +565,10 @@ int KTOS_CALL ktos_iq_read(ktos_device *device, void *data, uint32_t bytes, uint
     while (*actual < bytes && !sdk_atomic_load(&device->stopping)) {
         iq_slot *slot = &t->slots[device->slot];
         if (slot->pending) {
-            error = sdk_ft(device,
-                           t->api.complete(t->handle, &slot->overlap, &slot->bytes, TRUE),
-                           "IQ completion");
+            error = complete_iq(device, slot);
             if (error) {
                 goto done;
             }
-            slot->pending = 0;
         }
 
         /* FT601 can finish a previously stopped stream with a zero-length

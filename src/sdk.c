@@ -403,6 +403,11 @@ int KTOS_CALL ktos_open(uint32_t index, ktos_device **out) {
 
     if (device->mode == KTOS_MODE_IQ) {
         error = ktos_iq_command(device, OP_IQ_OPEN, NULL, 0);
+#ifdef _WIN32
+        if (!error && device->backend == KTOS_BACKEND_CUSTOM) {
+            error = sdk_rx_reset_session(device);
+        }
+#endif
         if (error) {
             goto fail;
         }

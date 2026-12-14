@@ -305,6 +305,9 @@ int  sdk_failure(ktos_device *device, int error, const char *operation);
 int  sdk_transport_open(ktos_device *device, uint32_t index);
 int  sdk_transport_is_open(const ktos_device *device);
 void sdk_transport_abort_rx(ktos_device *device);
+#ifdef _WIN32
+int  sdk_rx_reset_session(ktos_device *device);
+#endif
 void sdk_transport_close(ktos_device *device);
 int  sdk_transport_can_free(const ktos_device *device);
 int  sdk_wire(ktos_device *device, uint32_t op, const void *data, size_t size, uint8_t *reply,

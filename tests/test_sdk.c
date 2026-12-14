@@ -142,6 +142,16 @@ int main(void) {
             assert(failure == -1006);
             set_test_env("KTOS_TEST_FAILURE", NULL);
             assert(ktos_iq_stop(device) == 0);
+
+            /* A driver stuck in PENDING must not strand the next stream. */
+            set_test_env("KTOS_TEST_FAILURE", "10");
+            assert(ktos_iq_command(device, 6, NULL, 0) == 0);
+            ULONGLONG begin = GetTickCount64();
+            assert(ktos_iq_read(device, buffer, 32768, &actual) < 0 && !actual);
+            ULONGLONG elapsed = GetTickCount64() - begin;
+            assert(elapsed >= 2400 && elapsed < 6000);
+            set_test_env("KTOS_TEST_FAILURE", NULL);
+            assert(ktos_iq_stop(device) == 0);
 #endif
 
             /* Persistent zero-length transfers must fail with a protocol error. */

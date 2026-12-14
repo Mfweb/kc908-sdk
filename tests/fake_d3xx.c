@@ -215,6 +215,9 @@ FAKE_API FT_GetOverlappedResult(void *handle, OVERLAPPED *overlap, ULONG *transf
         return status;
     }
 
+    if (!wait && injected_failure() == 10) {
+        return 25;
+    }
     *transferred = (ULONG)overlap->InternalHigh;
     return 0;
 }
