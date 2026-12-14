@@ -84,14 +84,18 @@ int main(void) {
         }
 
         if (mode < 2) {
-            /* Queued IQ RX across 5 MiB of monotonic 32-bit sequence words. */
+            /* Cross the deepest ring boundary, then switch to shorter rings. */
+            const uint8_t rates[][4] = {{0x00, 0x5a, 0x62, 0x02}, /* 40 MS/s */
+                                        {0x00, 0x2d, 0x31, 0x01}, /* 20 MS/s */
+                                        {0x80, 0x84, 0x1e, 0x00}}; /* 2 MS/s */
+            assert(ktos_iq_command(device, 5, rates[0], 4) == 0);
             assert(ktos_iq_command(device, 6, NULL, 0) == 0);
             uint32_t *buffer = malloc(32768);
             uint32_t actual = 0;
             assert(buffer);
 
             uint32_t last = 0;
-            for (unsigned i = 0; i < 160; i++) {
+            for (unsigned i = 0; i < 10240; i++) {
                 assert(ktos_iq_read(device, buffer, 32768, &actual) == 0 && actual == 32768);
                 if (i > 0) {
                     assert(buffer[0] == last + 1);
@@ -106,6 +110,7 @@ int main(void) {
 
             /* Repeated start/stop cycles must cleanly drain empty completions. */
             for (unsigned restart = 0; restart < 3; restart++) {
+                assert(ktos_iq_command(device, 5, rates[(restart + 1) % 3], 4) == 0);
                 assert(ktos_iq_command(device, 6, NULL, 0) == 0);
                 assert(ktos_iq_read(device, buffer, 32768, &actual) == 0 && actual == 32768);
                 for (unsigned j = 1; j < 8192; j++) {
@@ -113,6 +118,31 @@ int main(void) {
                 }
                 assert(ktos_iq_stop(device) == 0);
             }
+
+#ifdef _WIN32
+            /* Fewer available OVERLAPPED objects must still give ordered data. */
+            set_test_env("KTOS_TEST_FAILURE", "9");
+            assert(ktos_iq_command(device, 6, NULL, 0) == 0);
+            for (unsigned i = 0; i < 1024; ++i) {
+                assert(ktos_iq_read(device, buffer, 32768, &actual) == 0 && actual == 32768);
+                if (i) {
+                    assert(buffer[0] == last + 1);
+                }
+                last = buffer[8191];
+            }
+            assert(ktos_iq_stop(device) == 0);
+
+            /* A real I/O error while growing must be reported and drained. */
+            set_test_env("KTOS_TEST_FAILURE", "8");
+            assert(ktos_iq_command(device, 6, NULL, 0) == 0);
+            int failure = 0;
+            for (unsigned i = 0; i < 96 && !failure; ++i) {
+                failure = ktos_iq_read(device, buffer, 32768, &actual);
+            }
+            assert(failure == -1006);
+            set_test_env("KTOS_TEST_FAILURE", NULL);
+            assert(ktos_iq_stop(device) == 0);
+#endif
 
             /* Persistent zero-length transfers must fail with a protocol error. */
             set_test_env("KTOS_TEST_FAILURE", "3");
@@ -353,7 +383,7 @@ int main(void) {
     assert(((bandwidth_fn)api[25])(legacy, 3) == 5000000);
     ((close_fn)api[2])(legacy);
 
-    puts("SDK original/custom negotiation, legacy ABI, 5 MiB queued IQ, fragmented RPC, bounds "
+    puts("SDK original/custom negotiation, legacy ABI, 320 MiB queued IQ, fragmented RPC, bounds "
          "PASS");
     return 0;
 }

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  *
  * Windows FTDI D3XX transport layer: dynamic FTD3XX.dll loader, pre-armed
- * asynchronous control pipe framing, and overlapped 4-slot IQ streaming.
+ * asynchronous control pipe framing, and overlapped IQ streaming.
  */
 
 #include "internal.h"
@@ -275,7 +275,7 @@ int sdk_transport_can_free(const ktos_device *device) {
     if (t->control_pending) {
         return 0;
     }
-    for (unsigned i = 0; i < IQ_SLOTS; i++) {
+    for (unsigned i = 0; i < IQ_WIN_MAX_SLOTS; i++) {
         if (t->slots[i].pending) {
             return 0;
         }
@@ -401,10 +401,65 @@ static int submit_iq_slot(ktos_device *device, iq_slot *slot) {
     return 0;
 }
 
+/* Preserve the original first read. Append at most two requests after a
+ * full slot is recycled. The next pointer follows submission order, even
+ * while the queue grows or a caller consumes the slot in several reads. */
+static int enqueue_iq_slot(ktos_device *device, unsigned index) {
+    sdk_transport *t    = &device->transport;
+    iq_slot       *slot = &t->slots[index];
+    if (slot->pending || slot->data) {
+        return -EBUSY;
+    }
+    slot->data = malloc(IQ_CHUNK);
+    if (!slot->data) {
+        return -ENOMEM;
+    }
+    ULONG status = t->api.initialize(t->handle, &slot->overlap);
+    if (status) {
+        free(slot->data);
+        slot->data = NULL;
+        /* Optional OVERLAPPED allocation failed before any I/O was issued. */
+        if (index >= IQ_SLOTS) {
+            return -ENOMEM;
+        }
+        return sdk_ft(device, status, "IQ initialize");
+    }
+    slot->initialized = 1;
+    return submit_iq_slot(device, slot);
+}
+
+static int recycle_iq_slot(ktos_device *device, iq_slot *slot) {
+    sdk_transport *t = &device->transport;
+    int error = submit_iq_slot(device, slot);
+    if (error) {
+        return error;
+    }
+    device->slot = slot->next;
+    for (unsigned i = 0; i < 2 && t->active_slots < t->target_slots; ++i) {
+        if (sdk_atomic_load(&device->stopping)) {
+            break;
+        }
+        unsigned index = t->active_slots;
+        error = enqueue_iq_slot(device, index);
+        if (error == -ENOMEM) {
+            t->target_slots = t->active_slots;
+            break;
+        }
+        if (error) {
+            return error;
+        }
+        slot->next = index;
+        slot = &t->slots[index];
+        slot->next = device->slot;
+        ++t->active_slots;
+    }
+    return 0;
+}
+
 void sdk_rx_release(ktos_device *device) {
     sdk_transport *t         = &device->transport;
     unsigned       allocated = device->streaming;
-    for (unsigned i = 0; i < IQ_SLOTS; i++) {
+    for (unsigned i = 0; i < IQ_WIN_MAX_SLOTS; i++) {
         allocated |= t->slots[i].initialized || t->slots[i].data || t->slots[i].pending;
     }
     if (!allocated) {
@@ -413,7 +468,7 @@ void sdk_rx_release(ktos_device *device) {
 
     t->api.abort(t->handle, PIPE_IQ_IN);
 
-    for (unsigned i = 0; i < IQ_SLOTS; i++) {
+    for (unsigned i = 0; i < IQ_WIN_MAX_SLOTS; i++) {
         iq_slot *slot = &t->slots[i];
         if (slot->pending) {
             ULONG bytes  = 0;
@@ -458,26 +513,15 @@ int KTOS_CALL ktos_iq_read(ktos_device *device, void *data, uint32_t bytes, uint
             goto done;
         }
 
+        unsigned depth = (unsigned)sdk_atomic_load(&t->requested_slots);
+        t->target_slots = depth >= IQ_SLOTS && depth <= IQ_WIN_MAX_SLOTS ? depth : IQ_SLOTS;
+        t->active_slots = IQ_SLOTS;
         for (unsigned i = 0; i < IQ_SLOTS; i++) {
-            iq_slot *slot = &t->slots[i];
-            if (slot->pending) {
-                error = -EBUSY;
-                goto done;
-            }
-            slot->data = malloc(IQ_CHUNK);
-            if (!slot->data) {
-                error = -ENOMEM;
-                goto done;
-            }
-            error = sdk_ft(device, t->api.initialize(t->handle, &slot->overlap), "IQ initialize");
+            error = enqueue_iq_slot(device, i);
             if (error) {
                 goto done;
             }
-            slot->initialized = 1;
-            error             = submit_iq_slot(device, slot);
-            if (error) {
-                goto done;
-            }
+            t->slots[i].next = (i + 1) % IQ_SLOTS;
         }
         device->streaming = 1;
     }
@@ -498,12 +542,12 @@ int KTOS_CALL ktos_iq_read(ktos_device *device, void *data, uint32_t bytes, uint
         /* FT601 can finish a previously stopped stream with a zero-length
          * completion. Drain a bounded number of empty transfers so a stalled
          * endpoint still fails instead of spinning forever. */
-        if (slot->bytes == 0 && ++empty_transfers <= IQ_SLOTS * 2) {
+        if (slot->bytes == 0 && ++empty_transfers <= t->active_slots * 2) {
             error = submit_iq_slot(device, slot);
             if (error) {
                 goto done;
             }
-            device->slot = (device->slot + 1) % IQ_SLOTS;
+            device->slot = slot->next;
             continue;
         }
 
@@ -523,11 +567,10 @@ int KTOS_CALL ktos_iq_read(ktos_device *device, void *data, uint32_t bytes, uint
         *actual += copy_bytes;
 
         if (slot->used == slot->bytes) {
-            error = submit_iq_slot(device, slot);
+            error = recycle_iq_slot(device, slot);
             if (error) {
                 goto done;
             }
-            device->slot = (device->slot + 1) % IQ_SLOTS;
         }
     }
 

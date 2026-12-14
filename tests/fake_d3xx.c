@@ -183,6 +183,9 @@ FAKE_API FT_AbortPipe(void *handle, UCHAR pipe) {
 
 FAKE_API FT_InitializeOverlapped(void *handle, OVERLAPPED *overlap) {
     (void)handle;
+    if (stream_enabled && submissions >= 8 && injected_failure() == 9) {
+        return 5;
+    }
     memset(overlap, 0, sizeof(*overlap));
     return 0;
 }
@@ -260,6 +263,9 @@ FAKE_API FT_ReadPipe(void *handle, UCHAR pipe, void *buffer, ULONG bytes, ULONG 
     }
 
     submissions++;
+    if (submissions == 10 && injected_failure() == 8) {
+        return 6;
+    }
     if (injected_failure() == 3 || (streams > 1 && submissions == 1)) {
         *actual = 0;
         if (overlap) {

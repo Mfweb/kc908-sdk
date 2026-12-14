@@ -9,7 +9,7 @@
 - **自动协议协商**：`ktos_open()` 时自动识别原版固件与 KTOS 固件（IQ 模式或 MCP 模式），不向原版后端发送扩展指令。
 - **预提交异步控制通道**：发送控制命令前先提交异步 IN 接收，避免主机调度延迟超过 FPGA 发送窗口。
 - **250 ms 保活心跳**：连接 KTOS 后端时自动维护保活（支持能力位时使用 `0xD1` 单向保活），主机异常断开后设备自动停发。
-- **高速重叠 IQ 流**：使用四个 1 MiB 重叠接收槽持续读取 FT601 数据，调用方可按任意 4 字节对齐块消费。
+- **高速重叠 IQ 流**：以 1 MiB 为单位持续读取 FT601 数据。调用方可按任意 4 字节对齐块消费。Windows 每次启动先提交四个请求，按已设置的采样率逐步增加至约 1.25 秒的队列，40 MS/s 最多 192 MiB。内存分配不足时停止扩展，停止接收时释放。Linux 保留四个请求。队列可吸收应用短时停读，持续吞吐仍需跟上采样率。
 - **控制 RPC 与二进制传输**：提供带 CRC-32 校验的分片 JSON 控制接口（`ktos_rpc`）、调制分析（VSA）、软件 GPS L1 与 DRM30/DRM+ 数字广播封装接口（`ktos_vsa_*`、`ktos_gps_*`、`ktos_drm_*`），以及带整文件 SHA-256 校验的图片上传/下载接口（`ktos_image_upload`、`ktos_image_download`、`ktos_image_request`）。
 - **实时 PCAP/PCAPNG 协议抓包流**：提供基于 `KTOS_PCAP` 的实时抓包流接口（`ktos_pcap_status`、`ktos_pcap_start`、`ktos_pcap_stop`、`ktos_pcap_set_channel`、`ktos_pcap_pull`），支持 Wi-Fi、LoRa、Bluetooth 与 Zigbee 协议分析器的 USB3 实时抓包拉流及在线切信道（适用于 Wireshark / extcap 等工具）。
 - **内置解调器音频与遥测流**：提供无侵入 `KTOS_DEMOD` 接口（`ktos_demod_status`、`ktos_demod_start`、`ktos_demod_stop`、`ktos_demod_pull`），支持实时拉取 FM/AM/SSB/CW/数字语音/DRM/WEFAX/DTMB 等内置解调器的 PCM16LE 音频（8/16/32 kHz 单声道或立体声）及场强、静噪、FM 立体声锁定与音频电平遥测。

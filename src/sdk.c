@@ -13,6 +13,7 @@
 /* Vendor wire opcodes used during open and IQ session management. */
 #define OP_SERIAL         0x41u
 #define OP_CAPABILITIES   0x42u
+#define OP_IQ_RX_RATE     5u
 #define OP_IQ_RX_START    6u
 #define OP_IQ_RX_STOP     7u
 #define OP_IQ_OPEN        9u
@@ -503,6 +504,16 @@ int KTOS_CALL ktos_iq_command(ktos_device *device, uint32_t opcode, const void *
         error = sdk_packet(device, &request, buffer, sizeof(buffer), &reply);
     }
 
+#ifdef _WIN32
+    /* Snapshot the new depth only when starting a fresh overlapped queue. */
+    if (!error && opcode == OP_IQ_RX_RATE && bytes == 4) {
+        uint32_t rate = read32(data);
+        /* 1.25 s of 32-bit IQ at the requested rate. */
+        uint64_t depth = ((uint64_t)rate * 5 + IQ_CHUNK - 1) / IQ_CHUNK;
+        int slots = (int)(depth > IQ_WIN_MAX_SLOTS ? IQ_WIN_MAX_SLOTS : depth);
+        sdk_atomic_store(&device->transport.requested_slots, slots);
+    }
+#endif
     if (!error && (opcode == OP_IQ_RX_START || opcode == OP_IQ_TX_START)) {
         sdk_atomic_store(&device->stopping, 0);
     }

@@ -42,9 +42,10 @@
 #define WIRE_MAGIC_0     0x89abcdefu
 #define WIRE_MAGIC_1     0x10234567u
 
-/* IQ receive ring geometry: 4 x 1 MiB asynchronous requests. */
+/* Keep individual transfers unchanged for callers reading short blocks. */
 #define IQ_CHUNK         (1024u * 1024u)
 #define IQ_SLOTS         4u
+#define IQ_WIN_MAX_SLOTS 192u
 
 /* -------------------------------------------------------------------------- */
 /* Platform synchronization, time, and transport state                        */
@@ -120,6 +121,7 @@ typedef struct {
     uint8_t   *data;
     ULONG      bytes;
     ULONG      used;
+    unsigned   next;
     int        initialized;
     int        pending;
 } iq_slot;
@@ -127,7 +129,10 @@ typedef struct {
 typedef struct {
     ft_api     api;
     void      *handle;
-    iq_slot    slots[IQ_SLOTS];
+    iq_slot    slots[IQ_WIN_MAX_SLOTS];
+    sdk_atomic_int requested_slots;
+    unsigned   active_slots;
+    unsigned   target_slots;
     OVERLAPPED control_overlap;
     uint8_t    control_buffer[8192];
     ULONG      control_bytes;
