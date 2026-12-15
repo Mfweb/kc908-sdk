@@ -66,7 +66,7 @@ jobs:
                      ktos_pcap_status ktos_pcap_start ktos_pcap_stop ktos_pcap_set_channel ktos_pcap_pull \
                      ktos_demod_status ktos_demod_start ktos_demod_stop ktos_demod_pull \
                      kcsdr_init; do
-            echo "$exports" | grep -Eq "[[:space:]]${sym}$" || {
+            grep -Eq "[[:space:]]${sym}$" <<< "$exports" || {
               echo "Missing exported symbol: $sym" >&2
               exit 1
             }
