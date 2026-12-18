@@ -175,6 +175,22 @@ if(BUILD_TESTING)
     NAME dynamic
     COMMAND test-dynamic
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
+
+  add_executable(test-sdk-race tests/test_sdk_race.c)
+  target_link_libraries(test-sdk-race PRIVATE kcsdr)
+  target_compile_options(test-sdk-race PRIVATE -UNDEBUG)
+  set_target_properties(test-sdk-race PROPERTIES RUNTIME_OUTPUT_DIRECTORY
+                                                 "${CMAKE_BINARY_DIR}/tests")
+  if(NOT WIN32)
+    target_compile_definitions(test-sdk-race PRIVATE _GNU_SOURCE)
+    target_link_libraries(test-sdk-race PRIVATE Threads::Threads)
+    set_target_properties(test-sdk-race PROPERTIES BUILD_RPATH "$ORIGIN")
+  endif()
+  add_dependencies(test-sdk-race test-sdk)
+  add_test(
+    NAME sdk-race
+    COMMAND test-sdk-race
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
 endif()
 
 # ------------------------------------------------------------------------------

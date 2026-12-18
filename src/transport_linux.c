@@ -646,6 +646,14 @@ int sdk_wire(ktos_device *device, uint32_t op, const void *data, size_t size, ui
 static int submit_iq_slot(ktos_device *device, linux_iq_slot *slot) {
     sdk_transport *t = &device->transport;
 
+    /* Hold abort_lock across the stop check and libusb_submit_transfer so a
+     * concurrent ktos_iq_stop() cannot miss a freshly submitted URB. */
+    sdk_mutex_lock(&t->abort_lock);
+    if (sdk_atomic_load(&device->stopping)) {
+        sdk_mutex_unlock(&t->abort_lock);
+        return -ECANCELED;
+    }
+
     slot->bytes  = 0;
     slot->used   = 0;
     slot->status = 0;
@@ -657,27 +665,27 @@ static int submit_iq_slot(ktos_device *device, linux_iq_slot *slot) {
     libusb_fill_bulk_transfer(slot->transfer, t->handle, PIPE_IQ_IN, slot->data, (int)IQ_CHUNK,
                               iq_slot_callback, slot, 0);
 
-    sdk_mutex_lock(&t->abort_lock);
-    slot->pending = 1;
+    int rc = t->api.submit_transfer(slot->transfer);
+    if (rc == LIBUSB_SUCCESS) {
+        slot->pending = 1;
+    }
     sdk_mutex_unlock(&t->abort_lock);
 
-    int rc = t->api.submit_transfer(slot->transfer);
     if (rc != LIBUSB_SUCCESS) {
-        sdk_mutex_lock(&t->abort_lock);
-        slot->pending = 0;
-        sdk_mutex_unlock(&t->abort_lock);
         return sdk_libusb_error(device, rc, "IQ submit");
     }
     return 0;
 }
 
 void sdk_rx_release(ktos_device *device) {
-    sdk_transport *t         = &device->transport;
-    unsigned       allocated = device->streaming;
+    sdk_transport *t = &device->transport;
+    sdk_mutex_lock(&t->abort_lock);
+    unsigned allocated = (unsigned)sdk_atomic_load(&device->streaming);
     for (unsigned i = 0; i < IQ_SLOTS; i++) {
         allocated |= (t->slots[i].transfer != NULL) || (t->slots[i].data != NULL) ||
                      t->slots[i].pending;
     }
+    sdk_mutex_unlock(&t->abort_lock);
     if (!allocated) {
         return;
     }
@@ -687,34 +695,41 @@ void sdk_rx_release(ktos_device *device) {
 
     for (unsigned i = 0; i < IQ_SLOTS; i++) {
         linux_iq_slot *slot = &t->slots[i];
-        if (slot->pending) {
+        sdk_mutex_lock(&t->abort_lock);
+        int pending = slot->pending;
+        sdk_mutex_unlock(&t->abort_lock);
+
+        if (pending) {
             (void)wait_completed(device, &slot->completed, deadline);
             /* Never free a transfer or buffer still owned by an active URB. */
             if (!__atomic_load_n(&slot->completed, __ATOMIC_ACQUIRE)) {
                 continue;
             }
-            sdk_mutex_lock(&t->abort_lock);
-            slot->pending = 0;
-            sdk_mutex_unlock(&t->abort_lock);
         }
 
         sdk_mutex_lock(&t->abort_lock);
-        struct libusb_transfer *tr = slot->transfer;
-        slot->transfer             = NULL;
+        struct libusb_transfer *tr  = slot->transfer;
+        uint8_t                *buf = slot->data;
+        slot->transfer              = NULL;
+        slot->data                  = NULL;
+        slot->bytes                 = 0;
+        slot->used                  = 0;
+        slot->status                = 0;
+        slot->pending               = 0;
+        __atomic_store_n(&slot->completed, 0, __ATOMIC_RELAXED);
         sdk_mutex_unlock(&t->abort_lock);
 
         if (tr) {
             t->api.free_transfer(tr);
         }
-        free(slot->data);
-        memset(slot, 0, sizeof(*slot));
+        free(buf);
     }
 
+    sdk_atomic_store(&device->streaming, 0);
     if (t->handle) {
         (void)ft601_flush_pipe(device, PIPE_IQ_IN);
     }
-    device->streaming = 0;
-    device->slot      = 0;
+    device->slot = 0;
 }
 
 int KTOS_CALL ktos_iq_read(ktos_device *device, void *data, uint32_t bytes, uint32_t *actual) {
@@ -732,29 +747,35 @@ int KTOS_CALL ktos_iq_read(ktos_device *device, void *data, uint32_t bytes, uint
         goto done;
     }
 
-    if (!device->streaming) {
+    if (!sdk_atomic_load(&device->streaming)) {
         error = ft601_set_stream_pipe(device, PIPE_IQ_IN, IQ_CHUNK);
         if (error) {
             goto done;
         }
+        sdk_atomic_store(&device->streaming, 1);
 
         for (unsigned i = 0; i < IQ_SLOTS; i++) {
             linux_iq_slot *slot = &t->slots[i];
-            if (slot->pending) {
+            sdk_mutex_lock(&t->abort_lock);
+            int pending = slot->pending;
+            sdk_mutex_unlock(&t->abort_lock);
+            if (pending) {
                 error = -EBUSY;
                 goto done;
             }
-            slot->data = malloc(IQ_CHUNK);
-            if (!slot->data) {
+            uint8_t *buf = malloc(IQ_CHUNK);
+            if (!buf) {
                 error = -ENOMEM;
                 goto done;
             }
             struct libusb_transfer *tr = t->api.alloc_transfer(0);
             if (!tr) {
+                free(buf);
                 error = -ENOMEM;
                 goto done;
             }
             sdk_mutex_lock(&t->abort_lock);
+            slot->data     = buf;
             slot->transfer = tr;
             sdk_mutex_unlock(&t->abort_lock);
 
@@ -763,13 +784,15 @@ int KTOS_CALL ktos_iq_read(ktos_device *device, void *data, uint32_t bytes, uint
                 goto done;
             }
         }
-        device->streaming = 1;
     }
 
     unsigned empty_transfers = 0;
     while (*actual < bytes && !sdk_atomic_load(&device->stopping)) {
         linux_iq_slot *slot = &t->slots[device->slot];
-        if (slot->pending) {
+        sdk_mutex_lock(&t->abort_lock);
+        int pending = slot->pending;
+        sdk_mutex_unlock(&t->abort_lock);
+        if (pending) {
             error = wait_completed(device, &slot->completed,
                                    sdk_monotonic_ms() + IQ_READ_TIMEOUT_MS);
             if (error) {
@@ -792,6 +815,9 @@ int KTOS_CALL ktos_iq_read(ktos_device *device, void *data, uint32_t bytes, uint
          * completion. Drain a bounded number of empty transfers so a stalled
          * endpoint still fails instead of spinning forever. */
         if (slot->bytes == 0 && ++empty_transfers <= IQ_SLOTS * 2) {
+            if (sdk_atomic_load(&device->stopping)) {
+                break;
+            }
             error = submit_iq_slot(device, slot);
             if (error) {
                 goto done;
@@ -816,6 +842,9 @@ int KTOS_CALL ktos_iq_read(ktos_device *device, void *data, uint32_t bytes, uint
         *actual += copy_bytes;
 
         if (slot->used == slot->bytes) {
+            if (sdk_atomic_load(&device->stopping)) {
+                break;
+            }
             error = submit_iq_slot(device, slot);
             if (error) {
                 goto done;

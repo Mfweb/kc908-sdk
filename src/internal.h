@@ -129,6 +129,8 @@ typedef struct {
 typedef struct {
     ft_api     api;
     void      *handle;
+    sdk_mutex  abort_lock;
+    int        locks_initialized;
     iq_slot    slots[IQ_WIN_MAX_SLOTS];
     sdk_atomic_int requested_slots;
     unsigned   active_slots;
@@ -296,9 +298,9 @@ struct ktos_device {
 
     /* Active IQ RX ring cursor and stop flag. */
     unsigned       slot;
-    unsigned       streaming;
+    sdk_atomic_int streaming;
     sdk_atomic_int stopping;
-    int            mcp_tx_touched;
+    sdk_atomic_int mcp_tx_touched;
 };
 
 int  sdk_failure(ktos_device *device, int error, const char *operation);
