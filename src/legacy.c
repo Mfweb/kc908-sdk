@@ -67,7 +67,10 @@ static int legacy_status(ktos_device *device) {
     if (!device) {
         return 1;
     }
-    return device->error ? 2 : 0;
+    sdk_mutex_lock(&device->errors);
+    int error = device->error;
+    sdk_mutex_unlock(&device->errors);
+    return error ? 2 : 0;
 }
 
 static bool legacy_read_iq(ktos_device *device, void *buffer, uint32_t bytes) {

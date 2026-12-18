@@ -664,7 +664,7 @@ int KTOS_CALL ktos_rpc(ktos_device *device, const char *command, char *json, uin
     }
 
     if (device && device->mode == KTOS_MODE_MCP && mcp_command_touches_tx(command)) {
-        device->mcp_tx_touched = 1;
+        sdk_atomic_store(&device->mcp_tx_touched, 1);
     }
 
     char request[KTOS_REQUEST_BYTES];
@@ -701,7 +701,7 @@ int KTOS_CALL ktos_iq_stop(ktos_device *device) {
     }
 
     sdk_atomic_store(&device->stopping, 1);
-    if (device->streaming) {
+    if (sdk_atomic_load(&device->streaming)) {
         sdk_transport_abort_rx(device);
     }
 
@@ -726,7 +726,7 @@ void KTOS_CALL ktos_close(ktos_device *device) {
         if (device->mode == KTOS_MODE_IQ) {
             ktos_iq_stop(device);
             ktos_iq_command(device, OP_IQ_CLOSE, NULL, 0);
-        } else if (device->mcp_tx_touched) {
+        } else if (sdk_atomic_load(&device->mcp_tx_touched)) {
             char     reply[256];
             uint32_t needed = 0;
             ktos_rpc(device, "action stop", reply, sizeof(reply), &needed);

@@ -206,6 +206,9 @@ static int control_complete(ktos_device *device, ULONG *actual, uint64_t deadlin
 int sdk_transport_open(ktos_device *device, uint32_t index) {
     sdk_transport *t = &device->transport;
 
+    sdk_mutex_init(&t->abort_lock);
+    t->locks_initialized = 1;
+
     int error = sdk_ft_load(&t->api);
     if (error) {
         return error;
@@ -254,9 +257,15 @@ int sdk_transport_is_open(const ktos_device *device) {
 }
 
 void sdk_transport_abort_rx(ktos_device *device) {
-    if (device && device->transport.handle) {
-        device->transport.api.abort(device->transport.handle, PIPE_IQ_IN);
+    if (!device || !device->transport.locks_initialized) {
+        return;
     }
+    sdk_transport *t = &device->transport;
+    sdk_mutex_lock(&t->abort_lock);
+    if (t->handle && sdk_atomic_load(&device->streaming)) {
+        t->api.abort(t->handle, PIPE_IQ_IN);
+    }
+    sdk_mutex_unlock(&t->abort_lock);
 }
 
 void sdk_transport_close(ktos_device *device) {
@@ -264,7 +273,17 @@ void sdk_transport_close(ktos_device *device) {
     if (t->handle) {
         control_release(device);
         t->api.close(t->handle);
-        t->handle = NULL;
+        if (t->locks_initialized) {
+            sdk_mutex_lock(&t->abort_lock);
+            t->handle = NULL;
+            sdk_mutex_unlock(&t->abort_lock);
+        } else {
+            t->handle = NULL;
+        }
+    }
+    if (t->locks_initialized && sdk_transport_can_free(device)) {
+        sdk_mutex_destroy(&t->abort_lock);
+        t->locks_initialized = 0;
     }
     /* Keep FTD3XX.dll resident: the Windows driver may still unwind aborted
      * requests briefly after FT_Close(). The OS reclaims it at process exit. */
@@ -402,15 +421,24 @@ int sdk_rx_reset_session(ktos_device *device) {
 static int submit_iq_slot(ktos_device *device, iq_slot *slot) {
     sdk_transport *t      = &device->transport;
     ULONG          actual = 0;
+
+    sdk_mutex_lock(&t->abort_lock);
+    if (sdk_atomic_load(&device->stopping)) {
+        sdk_mutex_unlock(&t->abort_lock);
+        return -ECANCELED;
+    }
     ULONG status = t->api.read(t->handle, PIPE_IQ_IN, slot->data, IQ_CHUNK, &actual,
                                &slot->overlap);
+    if (!status || status == FT_IO_PENDING) {
+        slot->pending = (status == FT_IO_PENDING);
+        slot->bytes   = status ? 0 : actual;
+        slot->used    = 0;
+    }
+    sdk_mutex_unlock(&t->abort_lock);
+
     if (status && status != FT_IO_PENDING) {
         return sdk_ft(device, status, "IQ submit");
     }
-
-    slot->pending = (status == FT_IO_PENDING);
-    slot->bytes   = status ? 0 : actual;
-    slot->used    = 0;
     return 0;
 }
 
@@ -471,7 +499,7 @@ static int recycle_iq_slot(ktos_device *device, iq_slot *slot) {
 
 void sdk_rx_release(ktos_device *device) {
     sdk_transport *t         = &device->transport;
-    unsigned       allocated = device->streaming;
+    unsigned       allocated = (unsigned)sdk_atomic_load(&device->streaming);
     for (unsigned i = 0; i < IQ_WIN_MAX_SLOTS; i++) {
         allocated |= t->slots[i].initialized || t->slots[i].data || t->slots[i].pending;
     }
@@ -479,7 +507,7 @@ void sdk_rx_release(ktos_device *device) {
         return;
     }
 
-    t->api.abort(t->handle, PIPE_IQ_IN);
+    sdk_transport_abort_rx(device);
 
     for (unsigned i = 0; i < IQ_WIN_MAX_SLOTS; i++) {
         iq_slot *slot = &t->slots[i];
@@ -499,9 +527,14 @@ void sdk_rx_release(ktos_device *device) {
         memset(slot, 0, sizeof(*slot));
     }
 
-    t->api.clear(t->handle, FALSE, FALSE, PIPE_IQ_IN);
-    device->streaming = 0;
-    device->slot      = 0;
+    sdk_mutex_lock(&t->abort_lock);
+    int was_streaming = sdk_atomic_load(&device->streaming);
+    sdk_atomic_store(&device->streaming, 0);
+    if (was_streaming && t->handle) {
+        t->api.clear(t->handle, FALSE, FALSE, PIPE_IQ_IN);
+    }
+    sdk_mutex_unlock(&t->abort_lock);
+    device->slot = 0;
 }
 
 /* A stale stream can leave even the first overlapped read pending past
@@ -541,12 +574,15 @@ int KTOS_CALL ktos_iq_read(ktos_device *device, void *data, uint32_t bytes, uint
         goto done;
     }
 
-    if (!device->streaming) {
+    if (!sdk_atomic_load(&device->streaming)) {
         error = sdk_ft(device, t->api.stream(t->handle, FALSE, FALSE, PIPE_IQ_IN, IQ_CHUNK),
                        "IQ stream");
         if (error) {
             goto done;
         }
+        sdk_mutex_lock(&t->abort_lock);
+        sdk_atomic_store(&device->streaming, 1);
+        sdk_mutex_unlock(&t->abort_lock);
 
         unsigned depth = (unsigned)sdk_atomic_load(&t->requested_slots);
         t->target_slots = depth >= IQ_SLOTS && depth <= IQ_WIN_MAX_SLOTS ? depth : IQ_SLOTS;
@@ -558,7 +594,6 @@ int KTOS_CALL ktos_iq_read(ktos_device *device, void *data, uint32_t bytes, uint
             }
             t->slots[i].next = (i + 1) % IQ_SLOTS;
         }
-        device->streaming = 1;
     }
 
     unsigned empty_transfers = 0;
@@ -575,6 +610,9 @@ int KTOS_CALL ktos_iq_read(ktos_device *device, void *data, uint32_t bytes, uint
          * completion. Drain a bounded number of empty transfers so a stalled
          * endpoint still fails instead of spinning forever. */
         if (slot->bytes == 0 && ++empty_transfers <= t->active_slots * 2) {
+            if (sdk_atomic_load(&device->stopping)) {
+                break;
+            }
             error = submit_iq_slot(device, slot);
             if (error) {
                 goto done;
@@ -599,6 +637,9 @@ int KTOS_CALL ktos_iq_read(ktos_device *device, void *data, uint32_t bytes, uint
         *actual += copy_bytes;
 
         if (slot->used == slot->bytes) {
+            if (sdk_atomic_load(&device->stopping)) {
+                break;
+            }
             error = recycle_iq_slot(device, slot);
             if (error) {
                 goto done;
