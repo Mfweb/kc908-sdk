@@ -363,10 +363,14 @@ int KTOS_CALL ktos_open(uint32_t index, ktos_device **out) {
         goto fail;
     }
 
-    /* Probe device capabilities to detect original firmware vs. KTOS backend. */
+    /* Probe device capabilities to detect original firmware vs. KTOS backend.
+     * Retry once if an abruptly killed previous process left a half-drained reply. */
     uint8_t caps[128], serial[64];
     size_t  n = 0;
     error     = sdk_wire(device, OP_CAPABILITIES, NULL, 0, caps, sizeof(caps), &n);
+    if (error == -ETIMEDOUT || error == -EPROTO) {
+        error = sdk_wire(device, OP_CAPABILITIES, NULL, 0, caps, sizeof(caps), &n);
+    }
     if (error) {
         goto fail;
     }

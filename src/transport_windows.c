@@ -240,6 +240,11 @@ int sdk_transport_open(ktos_device *device, uint32_t index) {
         return error;
     }
 
+    /* Reset any stuck pipe state from an abruptly killed host process without
+     * issuing FT_FlushPipe (unsupported on FT601 control IN, returns FT_OTHER_ERROR)
+     * or a short-timeout synchronous read that breaks subsequent overlapped I/O. */
+    (void)t->api.abort(t->handle, PIPE_CTRL_IN);
+
     const UCHAR pipes[4] = {PIPE_CTRL_OUT, PIPE_IQ_OUT, PIPE_CTRL_IN, PIPE_IQ_IN};
     for (unsigned i = 0; i < 4; i++) {
         ULONG timeout_ms = (pipes[i] == PIPE_IQ_IN) ? 500u : 3500u;
