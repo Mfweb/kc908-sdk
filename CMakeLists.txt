@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.16)
 
 project(
   ktos_sdk
-  VERSION 1.2.0
+  VERSION 1.3.0
   LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
